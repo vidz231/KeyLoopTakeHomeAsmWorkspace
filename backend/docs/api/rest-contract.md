@@ -1,0 +1,162 @@
+# REST API Contract
+
+## Auth
+
+Local calls use:
+
+```text
+Authorization: Bearer user:<uuid>
+```
+
+The UUID must match an active `app_users.id` row. Role and dealership scope are loaded from the database.
+
+## Common Response Shapes
+
+```java
+record ApiEnvelope<T>(T data, String message, int statusCode) {}
+record ApiError(Instant timestamp, int status, String error, String message, String path, String requestId) {}
+```
+
+Success responses use:
+
+```json
+{
+  "data": {},
+  "message": "OK",
+  "statusCode": 200
+}
+```
+
+Errors include `requestId`:
+
+```json
+{
+  "timestamp": "2026-05-29T09:00:00Z",
+  "status": 403,
+  "error": "Forbidden",
+  "message": "Access denied",
+  "path": "/api/v1/leads/70000000-0000-0000-0000-000000000004",
+  "requestId": "demo-request"
+}
+```
+
+## Endpoints
+
+| Method | Path | Permission | Response |
+|---|---|---|---|
+| `GET` | `/api/v1/leads` | `lead:read` | `ApiEnvelope<PagedResponse<LeadSummaryResponse>>` |
+| `GET` | `/api/v1/leads/dashboard-summary` | `lead:read` | `ApiEnvelope<DashboardSummaryResponse>` |
+| `POST` | `/api/v1/leads` | `lead:create:web` or manager/admin | `ApiEnvelope<LeadDetailResponse>` |
+| `GET` | `/api/v1/leads/{leadId}` | assigned/dealership access | `ApiEnvelope<LeadDetailResponse>` |
+| `PATCH` | `/api/v1/leads/{leadId}/status` | status update permission | `ApiEnvelope<LeadDetailResponse>` |
+| `PATCH` | `/api/v1/leads/{leadId}/assignment` | `lead:assign` | `ApiEnvelope<LeadAssignmentResponse>` |
+| `POST` | `/api/v1/leads/{leadId}/activities` | `lead:activity:create` | `ApiEnvelope<LeadActivityResponse>` |
+| `GET` | `/api/v1/me` | authenticated active user | `ApiEnvelope<CurrentUserResponse>` |
+| `GET` | `/api/v1/reference-data` | authenticated active user | `ApiEnvelope<ReferenceDataResponse>` |
+
+## Lead Inbox
+
+```http
+GET /api/v1/leads?status=NEW&sourceCode=WEB&campaignId=<uuid>&assignedUserId=<uuid>&q=smith&page=0&limit=20
+```
+
+Sales users only see assigned leads. Managers and admins see dealership leads.
+
+## Dashboard Summary
+
+```http
+GET /api/v1/leads/dashboard-summary
+```
+
+Returns scoped counts for the current authenticated user:
+
+```json
+{
+  "totalLeads": 3,
+  "newLeads": 2,
+  "contactedLeads": 1,
+  "unassignedLeads": 1,
+  "followUpsDue": 0
+}
+```
+
+## Current User And Reference Data
+
+The frontend uses these endpoints to avoid hard-coded dealership metadata:
+
+```http
+GET /api/v1/me
+GET /api/v1/reference-data
+```
+
+Reference data includes the current user, active dealership sales users, active lead sources, dealership campaigns, lead statuses, priorities, and activity types.
+
+## Create Lead
+
+```json
+{
+  "customer": {
+    "firstName": "Sam",
+    "lastName": "Taylor",
+    "email": "sam.taylor@example.com",
+    "phone": "+441234567890"
+  },
+  "vehicle": {
+    "vin": "WBA00000000000001",
+    "make": "BMW",
+    "model": "i4",
+    "modelYear": 2025,
+    "registrationNumber": "KL25 SAM"
+  },
+  "sourceCode": "WEB",
+  "campaignId": "60000000-0000-0000-0000-000000000001",
+  "priority": "HIGH",
+  "inquiryMessage": "Interested in a test drive this weekend.",
+  "receivedAt": "2026-05-29T09:00:00Z"
+}
+```
+
+## Update Status
+
+```json
+{
+  "status": "CONTACTED"
+}
+```
+
+## Assign Lead
+
+```json
+{
+  "assignedToUserId": "20000000-0000-0000-0000-000000000002"
+}
+```
+
+## Log Activity
+
+```json
+{
+  "type": "CALL",
+  "summary": "Called customer",
+  "notes": "Customer asked about availability.",
+  "occurredAt": "2026-05-29T09:00:00Z",
+  "nextFollowUpAt": "2026-05-30T09:00:00Z"
+}
+```
+
+## cURL Examples
+
+```bash
+curl -H 'Authorization: Bearer user:20000000-0000-0000-0000-000000000001' \
+  -H 'X-Request-Id: demo-inbox-1' \
+  'http://localhost:8080/api/v1/leads'
+```
+
+```bash
+curl -X POST \
+  -H 'Authorization: Bearer user:20000000-0000-0000-0000-000000000001' \
+  -H 'Content-Type: application/json' \
+  -H 'X-Request-Id: demo-activity-1' \
+  -d '{"type":"CALL","summary":"Called customer","notes":"Customer asked about availability.","occurredAt":"2026-05-29T09:00:00Z"}' \
+  'http://localhost:8080/api/v1/leads/70000000-0000-0000-0000-000000000001/activities'
+```
