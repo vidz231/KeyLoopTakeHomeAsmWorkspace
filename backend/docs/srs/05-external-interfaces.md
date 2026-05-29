@@ -2,7 +2,7 @@
 
 ## REST API
 
-The service exposes JSON REST endpoints under `/api/v1`. Full endpoint contracts, request examples, response envelopes, errors, and cURL examples are documented in [REST API contract](../api/rest-contract.md).
+The service exposes JSON REST endpoints under `/api/v1`. Full endpoint contracts, dashboard support endpoints, request examples, response envelopes, errors, and cURL examples are documented in [REST API contract](../api/rest-contract.md).
 
 ## Authentication Interface
 
@@ -16,7 +16,7 @@ The UUID must match an active `app_users.id` row. Role and dealership scope are 
 
 ## Client Interface
 
-The intended UI/demo surface is ReactJS. The backend can also be demonstrated with cURL or OpenAPI through Springdoc outside production.
+The implemented client interface is the React + Vite dashboard in `frontend/`. It uses relative `/api` service calls, local Vite proxying, bearer user tokens, and `X-Request-Id` headers. The backend can also be verified with cURL or OpenAPI through Springdoc outside production.
 
 ## Persistence Interface
 
