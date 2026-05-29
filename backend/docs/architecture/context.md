@@ -2,11 +2,19 @@
 
 ```mermaid
 flowchart LR
-    Website["Dealership Website"] --> React["React + Vite Lead Dashboard"]
-    Sales["Salesperson"] --> React
-    Manager["Manager"] --> React
-    React --> Api["Spring Boot Lead Management API"]
-    Reviewer["Reviewer / API Client"] --> Api
-    Api --> Db["PostgreSQL"]
-    Api --> Obs["Logs / Metrics / Traces"]
+    System(("Keyloop Lead Management System"))
+
+    Salesperson["Salesperson"] -->|Lead Inbox| System
+    Salesperson -->|Lead Detail| System
+    Salesperson -->|Activity Timeline| System
+
+    Manager["Manager"] -->|Lead Inbox| System
+    Manager -->|Lead Assignment| System
+    Manager -->|Lead Status| System
+
+    Admin["Admin"] -->|Reference Data| System
+    Admin -->|Lead Operations| System
+
+    Website["Dealership Website"] -->|Website Lead| System
+    Reviewer["Reviewer / API Client"] -->|API Contract| System
 ```
