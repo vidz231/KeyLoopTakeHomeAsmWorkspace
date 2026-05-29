@@ -6,17 +6,19 @@ The service exposes JSON REST endpoints under `/api/v1`. Full endpoint contracts
 
 ## Authentication Interface
 
-Local calls use:
+The React dashboard authenticates with `POST /api/v1/auth/login`, stores the server-managed HttpOnly session cookie, and sends CSRF headers on mutating requests. `GET /api/v1/auth/csrf` returns the CSRF header name and token.
+
+Local and test cURL calls can still use:
 
 ```text
 Authorization: Bearer user:<uuid>
 ```
 
-The UUID must match an active `app_users.id` row. Role and dealership scope are loaded from the database.
+The UUID must match an active `app_users.id` row. Role and dealership scope are loaded from the database. The local bearer path is disabled under the `prod` profile.
 
 ## Client Interface
 
-The implemented client interface is the React + Vite dashboard in `frontend/`. It uses relative `/api` service calls, local Vite proxying, bearer user tokens, and `X-Request-Id` headers. The backend can also be verified with cURL or OpenAPI through Springdoc outside production.
+The implemented client interface is the React + Vite dashboard in `frontend/`. It uses relative `/api` service calls, local Vite proxying, session cookies, CSRF headers for writes, and `X-Request-Id` headers. The backend can also be verified with cURL or OpenAPI through Springdoc outside production.
 
 ## Persistence Interface
 

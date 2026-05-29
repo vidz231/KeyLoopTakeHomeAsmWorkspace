@@ -3,7 +3,7 @@ import { AlertCircleIcon, RefreshCcwIcon } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { LeadDetailResponse, LeadFilters, LeadStatus, Persona } from '@/features/leads/types'
+import type { CurrentUserResponse, LeadDetailResponse, LeadFilters, LeadStatus } from '@/features/leads/types'
 import { CreateLeadDialog } from './components/CreateLeadDialog'
 import { LeadDetailPanel } from './components/LeadDetailPanel'
 import { LeadFiltersBar } from './components/LeadFiltersBar'
@@ -12,7 +12,7 @@ import { SummaryCards } from './components/SummaryCards'
 import { useLeadDashboard, useLeadDetail, useLeadMutations } from './hooks/useLeadDashboard'
 
 type LeadDashboardProps = {
-  persona: Persona
+  currentUser: CurrentUserResponse
 }
 
 const initialFilters: LeadFilters = {
@@ -20,11 +20,11 @@ const initialFilters: LeadFilters = {
   limit: 10,
 }
 
-export function LeadDashboard({ persona }: LeadDashboardProps) {
+export function LeadDashboard({ currentUser }: LeadDashboardProps) {
   const [filters, setFilters] = useState<LeadFilters>(initialFilters)
   const [selectedLeadId, setSelectedLeadId] = useState<string>()
-  const dashboard = useLeadDashboard(persona.id, filters)
-  const mutations = useLeadMutations(persona.id)
+  const dashboard = useLeadDashboard(filters)
+  const mutations = useLeadMutations()
 
   const leads = dashboard.leads.data
   const effectiveSelectedLeadId = useMemo(
@@ -34,10 +34,11 @@ export function LeadDashboard({ persona }: LeadDashboardProps) {
         : leads?.items[0]?.id,
     [leads?.items, selectedLeadId],
   )
-  const detail = useLeadDetail(persona.id, effectiveSelectedLeadId)
+  const detail = useLeadDetail(effectiveSelectedLeadId)
 
+  const effectiveCurrentUser = dashboard.currentUser.data ?? currentUser
   const canAssign =
-    dashboard.currentUser.data?.role === 'MANAGER' || dashboard.currentUser.data?.role === 'ADMIN'
+    effectiveCurrentUser.role === 'MANAGER' || effectiveCurrentUser.role === 'ADMIN'
   const isAnyMutationPending =
     mutations.updateStatus.isPending ||
     mutations.assign.isPending ||
@@ -62,7 +63,7 @@ export function LeadDashboard({ persona }: LeadDashboardProps) {
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-normal">Lead Inbox</h1>
           <p className="text-sm text-muted-foreground">
-            {dashboard.currentUser.data?.dealership.name ?? 'Dealership'} · {persona.displayName}
+            {effectiveCurrentUser.dealership.name} · {effectiveCurrentUser.displayName}
           </p>
         </div>
         <div className="flex items-center gap-2">

@@ -59,3 +59,25 @@ Acceptance criteria:
 - Given a user can update the lead, when a valid status is submitted, then the lead status changes and `updated_at` is touched.
 - Given the submitted status is invalid or missing, when validation runs, then the API returns `400`.
 - Given the user is not authorized for the lead, when authorization runs, then the API returns `403`.
+
+## FR-007 Email And Password Login
+
+The system shall allow active staff users to authenticate with email and password.
+
+Acceptance criteria:
+
+- Given a seeded active staff user exists, when they submit valid credentials, then a session is created and `/api/v1/me` returns that user.
+- Given invalid credentials are submitted, when login runs, then the API returns `401` without revealing whether the email or password was wrong.
+- Given a `WEBSITE_INTEGRATION` user submits credentials, when login runs, then the API returns `401`.
+- Given a session-authenticated mutating request omits CSRF, when security runs, then the API returns `403`.
+
+## FR-008 Admin Staff Account Creation
+
+The system shall allow admins to create active sales and manager accounts for their dealership.
+
+Acceptance criteria:
+
+- Given an admin submits valid staff account data, when `POST /api/v1/users` is called, then a new active user is persisted and returned.
+- Given a non-admin submits staff account data, when authorization runs, then the API returns `403`.
+- Given the role is not `SALES` or `MANAGER`, when validation runs, then the API returns `400`.
+- Given the email already exists, when account creation runs, then the API returns `409`.

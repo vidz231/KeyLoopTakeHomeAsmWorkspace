@@ -19,7 +19,8 @@ The system supports:
 - Lead detail view with customer, vehicle, campaign/source attribution, assignment, and chronological activity history.
 - Follow-up activity logging.
 - Manager-only lead assignment/reassignment.
-- React dashboard for persona-based lead inbox, lead detail, status, assignment, activity, and summary workflows.
+- Email/password login and admin-only creation of sales/manager staff accounts.
+- React dashboard for authenticated lead inbox, lead detail, status, assignment, activity, and summary workflows.
 - Full CRM-oriented data model with dealerships, users, customers, vehicles, campaigns, sources, leads, assignments, and activities.
 
 The Spring Boot API and React dashboard are both implemented in this workspace. cURL and OpenAPI remain useful for API-level verification.

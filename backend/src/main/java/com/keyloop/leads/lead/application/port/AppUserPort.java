@@ -11,5 +11,11 @@ public interface AppUserPort {
 
     Optional<AppUser> findActiveByIdAndDealership(UUID userId, UUID dealershipId);
 
+    Optional<AppUser> findActiveByEmail(String email);
+
+    boolean existsByEmail(String email);
+
+    AppUser save(AppUser user);
+
     List<AppUser> findActiveSalesByDealership(UUID dealershipId);
 }

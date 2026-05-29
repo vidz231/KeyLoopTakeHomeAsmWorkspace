@@ -4,6 +4,7 @@ import {
   CirclePlusIcon,
   InboxIcon,
   LayoutDashboardIcon,
+  LogOutIcon,
   MenuIcon,
   SearchIcon,
   SettingsIcon,
@@ -12,24 +13,15 @@ import type { ReactNode } from 'react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import type { CurrentUserResponse, Persona } from '@/features/leads/types'
+import { CreateStaffUserDialog } from '@/features/auth/CreateStaffUserDialog'
+import type { CurrentUserResponse } from '@/features/leads/types'
 
 type AppShellProps = {
-  personas: Persona[]
-  personaId: string
-  onPersonaChange: (personaId: string) => void
-  currentUser?: CurrentUserResponse
+  currentUser: CurrentUserResponse
   apiOk: boolean
+  onLogout: () => void
   children: ReactNode
 }
 
@@ -42,15 +34,12 @@ const navItems = [
 ]
 
 export function AppShell({
-  personas,
-  personaId,
-  onPersonaChange,
   currentUser,
   apiOk,
+  onLogout,
   children,
 }: AppShellProps) {
-  const selectedPersona = personas.find((persona) => persona.id === personaId)
-  const displayName = currentUser?.displayName ?? selectedPersona?.displayName ?? 'User'
+  const displayName = currentUser.displayName
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -91,31 +80,22 @@ export function AppShell({
             <Button className="lg:hidden" size="icon" variant="ghost" aria-label="Open menu">
               <MenuIcon />
             </Button>
-            <Select value={personaId} onValueChange={(next) => onPersonaChange(String(next))}>
-              <SelectTrigger className="h-9 w-[210px] justify-between bg-card">
-                <div className="flex min-w-0 items-center gap-2">
-                  <Avatar className="size-6">
-                    <AvatarFallback>{initials(displayName)}</AvatarFallback>
-                  </Avatar>
-                  <SelectValue>{displayName}</SelectValue>
-                </div>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {personas.map((persona) => (
-                    <SelectItem key={persona.id} value={persona.id}>
-                      {persona.displayName}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            <div className="flex h-9 min-w-0 items-center gap-2 rounded-lg border bg-card px-2.5 text-sm">
+              <Avatar className="size-6">
+                <AvatarFallback>{initials(displayName)}</AvatarFallback>
+              </Avatar>
+              <div className="hidden min-w-0 flex-col leading-tight sm:flex">
+                <span className="truncate font-medium">{displayName}</span>
+                <span className="truncate text-xs text-muted-foreground">{currentUser.role}</span>
+              </div>
+            </div>
             <div className="relative hidden w-[420px] max-w-[42vw] md:block">
               <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input className="h-9 pl-9" placeholder="Search leads by name, email, phone, or VIN..." />
             </div>
           </div>
           <div className="flex items-center gap-3">
+            {currentUser.role === 'ADMIN' && <CreateStaffUserDialog />}
             <div className="hidden items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm md:flex">
               <span
                 className={`size-2 rounded-full ${apiOk ? 'bg-emerald-500' : 'bg-red-500'}`}
@@ -129,6 +109,12 @@ export function AppShell({
                 <BellIcon />
               </TooltipTrigger>
               <TooltipContent>Notifications</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger render={<Button size="icon" variant="outline" aria-label="Sign out" onClick={onLogout} />}>
+                <LogOutIcon />
+              </TooltipTrigger>
+              <TooltipContent>Sign out</TooltipContent>
             </Tooltip>
           </div>
         </header>

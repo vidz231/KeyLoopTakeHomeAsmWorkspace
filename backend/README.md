@@ -40,7 +40,7 @@ Application services do not import API or infrastructure classes. That rule is c
 | Gradle | Fast build automation and parity with the reference backend conventions. |
 | PostgreSQL + Flyway | Durable relational data, explicit schema versioning, and production-safe migrations. |
 | Spring Data JPA | Fast repository implementation with transaction boundaries and testable service interfaces. |
-| Spring Security | Local bearer authentication and service-level RBAC checks. |
+| Spring Security | Email/password login, HttpOnly session cookies, CSRF protection, local bearer compatibility, and service-level RBAC checks. |
 | MapStruct | Compile-time mapper generation for application response mapping without hand-written boilerplate. |
 | React + Vite | Implemented dashboard client in `../frontend`, using shadcn/ui components and service-based API access. |
 | Docker Compose | Repeatable local PostgreSQL setup. |
@@ -79,24 +79,29 @@ Stop PostgreSQL:
 ./gradlew stopTestEnvironment
 ```
 
-## Local Authentication
+## Authentication
 
-Use the local bearer token shape:
+The React dashboard signs in with email/password and receives an HttpOnly session cookie. Mutating dashboard requests send a CSRF token from `GET /api/v1/auth/csrf`.
+
+Seeded staff users share the demo password `KeyloopDemo!2026`:
+
+| Persona | Email | UUID | Role |
+|---|---|---|---|
+| Alice Sales | `alice.sales@example.com` | `20000000-0000-0000-0000-000000000001` | `SALES` |
+| Bob Sales | `bob.sales@example.com` | `20000000-0000-0000-0000-000000000002` | `SALES` |
+| Mia Manager | `mia.manager@example.com` | `20000000-0000-0000-0000-000000000003` | `MANAGER` |
+| Andy Admin | `andy.admin@example.com` | `20000000-0000-0000-0000-000000000004` | `ADMIN` |
+| Eve Other Dealer | `eve.sales@example.com` | `20000000-0000-0000-0000-000000000005` | `SALES` |
+
+Admin-only account creation is available at `POST /api/v1/users` for `SALES` and `MANAGER` users in the admin's dealership. The website integration user remains available for local bearer lead-ingestion demos but cannot log in with email/password.
+
+Local and test profiles also support the local bearer token shape for cURL demos:
 
 ```text
 Authorization: Bearer user:<uuid>
 ```
 
-Seeded users:
-
-| Persona | UUID | Role |
-|---|---|---|
-| Alice Sales | `20000000-0000-0000-0000-000000000001` | `SALES` |
-| Bob Sales | `20000000-0000-0000-0000-000000000002` | `SALES` |
-| Mia Manager | `20000000-0000-0000-0000-000000000003` | `MANAGER` |
-| Andy Admin | `20000000-0000-0000-0000-000000000004` | `ADMIN` |
-| Eve Other Dealer | `20000000-0000-0000-0000-000000000005` | `SALES` |
-| Website Integration | `20000000-0000-0000-0000-000000000006` | `WEBSITE_INTEGRATION` |
+That local bearer path is disabled when the `prod` profile is active.
 
 ## Example Calls
 

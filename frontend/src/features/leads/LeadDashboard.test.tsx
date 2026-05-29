@@ -4,7 +4,6 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { PERSONAS } from './types'
 import { LeadDashboard } from './LeadDashboard'
 import {
   envelope,
@@ -48,7 +47,7 @@ describe('LeadDashboard', () => {
   })
   afterAll(() => server.close())
 
-  it('givenManagerPersonaWhenDashboardLoadsThenInboxAndDetailAreRendered', async () => {
+  it('givenAuthenticatedManagerWhenDashboardLoadsThenInboxAndDetailAreRendered', async () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     })
@@ -56,7 +55,7 @@ describe('LeadDashboard', () => {
     render(
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
-          <LeadDashboard persona={PERSONAS[0]} />
+          <LeadDashboard currentUser={miaManager} />
         </TooltipProvider>
       </QueryClientProvider>,
     )

@@ -28,6 +28,9 @@ public class AppUser extends AuditedEntity {
     @Column(name = "display_name", nullable = false, length = 160)
     private String displayName;
 
+    @Column(name = "password_hash", nullable = false, length = 255)
+    private String passwordHash;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40)
     private UserRole role;
@@ -36,6 +39,25 @@ public class AppUser extends AuditedEntity {
     private boolean active;
 
     protected AppUser() {
+    }
+
+    public static AppUser create(
+        UUID id,
+        Dealership dealership,
+        String email,
+        String displayName,
+        UserRole role,
+        String passwordHash
+    ) {
+        AppUser user = new AppUser();
+        user.id = id;
+        user.dealership = dealership;
+        user.email = email;
+        user.displayName = displayName;
+        user.role = role;
+        user.passwordHash = passwordHash;
+        user.active = true;
+        return user;
     }
 
     public UUID getId() {
@@ -52,6 +74,10 @@ public class AppUser extends AuditedEntity {
 
     public String getDisplayName() {
         return displayName;
+    }
+
+    public String getPasswordHash() {
+        return passwordHash;
     }
 
     public UserRole getRole() {

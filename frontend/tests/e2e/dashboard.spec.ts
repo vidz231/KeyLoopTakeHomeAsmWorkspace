@@ -7,13 +7,10 @@ import {
   referenceData,
   summary,
 } from '../../src/test/fixtures'
-import type { LeadDetailResponse, LeadSummaryResponse } from '../../src/features/leads/types'
+import type { CurrentUserResponse, LeadDetailResponse, LeadSummaryResponse } from '../../src/features/leads/types'
 
-test.beforeEach(async ({ page }) => {
+test('givenAuthenticatedManagerWhenDashboardLoadsThenInboxAndDetailAreRendered', async ({ page }) => {
   await installApiMocks(page)
-})
-
-test('givenManagerPersonaWhenDashboardLoadsThenInboxAndDetailAreRendered', async ({ page }) => {
   await page.goto('/')
 
   await expect(page.getByRole('heading', { name: 'Lead Inbox' })).toBeVisible()
@@ -23,6 +20,7 @@ test('givenManagerPersonaWhenDashboardLoadsThenInboxAndDetailAreRendered', async
 })
 
 test('givenLeadSelectedWhenStatusUpdatedThenTableAndDetailRefresh', async ({ page }) => {
+  await installApiMocks(page)
   await page.goto('/')
 
   await page.getByLabel('Lead status').click()
@@ -33,6 +31,7 @@ test('givenLeadSelectedWhenStatusUpdatedThenTableAndDetailRefresh', async ({ pag
 })
 
 test('givenActivitySubmittedWhenApiSucceedsThenTimelineAndToastUpdate', async ({ page }) => {
+  await installApiMocks(page)
   await page.goto('/')
 
   await page.getByRole('textbox', { name: 'Summary' }).fill('Called customer from dashboard')
@@ -42,12 +41,90 @@ test('givenActivitySubmittedWhenApiSucceedsThenTimelineAndToastUpdate', async ({
   await expect(page.getByText('Called customer from dashboard')).toBeVisible()
 })
 
-async function installApiMocks(page: Page) {
+test('givenAdminLogsInWhenCreatingManagerThenNewManagerCanLogin', async ({ page }) => {
+  await installApiMocks(page, { startUnauthenticated: true, loginUser: andyAdmin })
+  await page.goto('/')
+
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { name: 'Lead Inbox' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await page.getByLabel('Email').fill('created.manager@example.com')
+  await page.getByLabel('Display name').fill('Created Manager')
+  await page.getByLabel('Role').click()
+  await page.getByRole('option', { name: 'Manager' }).click()
+  await page.getByLabel('Password', { exact: true }).fill('CreatedDemo!2026')
+  await page.getByLabel('Confirm password').fill('CreatedDemo!2026')
+  await page.getByRole('button', { name: 'Create account' }).last().click()
+  await expect(page.getByText('Created Manager created')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await page.getByLabel('Email').fill('created.manager@example.com')
+  await page.getByLabel('Password').fill('CreatedDemo!2026')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+
+  await expect(page.getByText('Created Manager').first()).toBeVisible()
+})
+
+const andyAdmin: CurrentUserResponse = {
+  ...miaManager,
+  id: '20000000-0000-0000-0000-000000000004',
+  displayName: 'Andy Admin',
+  email: 'andy.admin@example.com',
+  role: 'ADMIN',
+}
+
+async function installApiMocks(
+  page: Page,
+  options: { startUnauthenticated?: boolean; loginUser?: CurrentUserResponse } = {},
+) {
   let currentLead: LeadDetailResponse = leadDetail
   let currentLeads: LeadSummaryResponse[] = [leadDetail]
+  let currentUser = options.loginUser ?? miaManager
+  let isAuthenticated = !options.startUnauthenticated
+  let createdUser: CurrentUserResponse | undefined
+
+  await page.route('**/api/v1/auth/csrf', async (route) => {
+    await route.fulfill({
+      json: envelope({
+        headerName: 'X-CSRF-TOKEN',
+        parameterName: '_csrf',
+        token: 'csrf-token',
+      }),
+    })
+  })
+
+  await page.route('**/api/v1/auth/login', async (route) => {
+    const body = route.request().postDataJSON() as { email: string }
+    if (createdUser && body.email === createdUser.email) {
+      currentUser = createdUser
+    } else {
+      currentUser = options.loginUser ?? miaManager
+    }
+    isAuthenticated = true
+    await route.fulfill({ json: envelope(currentUser) })
+  })
+
+  await page.route('**/api/v1/auth/logout', async (route) => {
+    isAuthenticated = false
+    await route.fulfill({ json: envelope(null) })
+  })
 
   await page.route('**/api/v1/me', async (route) => {
-    await route.fulfill({ json: envelope(miaManager) })
+    if (!isAuthenticated) {
+      await route.fulfill({
+        status: 401,
+        json: {
+          status: 401,
+          message: 'Authentication required',
+          requestId: 'e2e-request',
+        },
+      })
+      return
+    }
+    await route.fulfill({ json: envelope(currentUser) })
   })
   await page.route('**/api/v1/reference-data', async (route) => {
     await route.fulfill({ json: envelope(referenceData) })
@@ -77,6 +154,28 @@ async function installApiMocks(page: Page) {
   })
   await page.route('**/api/v1/leads/*/assignment', async (route) => {
     await route.fulfill({ json: envelope(currentLead.activeAssignment) })
+  })
+  await page.route('**/api/v1/users', async (route) => {
+    const body = route.request().postDataJSON() as {
+      email: string
+      displayName: string
+      role: CurrentUserResponse['role']
+    }
+    createdUser = {
+      ...miaManager,
+      id: crypto.randomUUID(),
+      email: body.email,
+      displayName: body.displayName,
+      role: body.role,
+    }
+    await route.fulfill({
+      json: envelope({
+        id: createdUser.id,
+        email: createdUser.email,
+        displayName: createdUser.displayName,
+        role: createdUser.role,
+      }),
+    })
   })
   await page.route('**/api/v1/leads/*/activities', async (route) => {
     const body = route.request().postDataJSON() as {

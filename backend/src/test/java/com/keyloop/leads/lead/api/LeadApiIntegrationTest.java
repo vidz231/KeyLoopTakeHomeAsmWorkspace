@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -200,6 +202,131 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
                 .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization,x-request-id"))
             .andExpect(status().isOk())
             .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:5173"));
+    }
+
+    @Test
+    void givenValidCredentialsWhenLoginThenSessionCanAccessCurrentUser() throws Exception {
+        MvcResult loginResult = mockMvc.perform(post("/api/v1/auth/login")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "email": "mia.manager@example.com",
+                      "password": "KeyloopDemo!2026"
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.displayName").value("Mia Manager"))
+            .andExpect(jsonPath("$.data.email").value("mia.manager@example.com"))
+            .andReturn();
+
+        MockHttpSession session = (MockHttpSession) loginResult.getRequest().getSession(false);
+
+        mockMvc.perform(get("/api/v1/me").session(session))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.displayName").value("Mia Manager"));
+    }
+
+    @Test
+    void givenInvalidCredentialsWhenLoginThenUnauthorizedReturned() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/login")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "email": "mia.manager@example.com",
+                      "password": "WrongPassword!2026"
+                    }
+                    """))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.message").value("Invalid email or password"));
+    }
+
+    @Test
+    void givenAdminSessionWhenCreatingSalesUserThenUserCanLogin() throws Exception {
+        MockHttpSession adminSession = loginSession("andy.admin@example.com");
+
+        mockMvc.perform(post("/api/v1/users")
+                .session(adminSession)
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "email": "created.sales@example.com",
+                      "displayName": "Created Sales",
+                      "role": "SALES",
+                      "password": "CreatedDemo!2026",
+                      "passwordConfirmation": "CreatedDemo!2026"
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.email").value("created.sales@example.com"))
+            .andExpect(jsonPath("$.data.displayName").value("Created Sales"))
+            .andExpect(jsonPath("$.data.role").value("SALES"));
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "email": "created.sales@example.com",
+                      "password": "CreatedDemo!2026"
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.displayName").value("Created Sales"));
+    }
+
+    @Test
+    void givenSalesSessionWhenCreatingUserThenForbiddenReturned() throws Exception {
+        MockHttpSession salesSession = loginSession("alice.sales@example.com");
+
+        mockMvc.perform(post("/api/v1/users")
+                .session(salesSession)
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "email": "sales-created@example.com",
+                      "displayName": "Sales Created",
+                      "role": "SALES",
+                      "password": "CreatedDemo!2026",
+                      "passwordConfirmation": "CreatedDemo!2026"
+                    }
+                    """))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void givenSessionCookieWhenMutatingLeadWithoutCsrfThenForbiddenReturned() throws Exception {
+        MockHttpSession session = loginSession("alice.sales@example.com");
+
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
+                .session(session)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "status": "CONTACTED"
+                    }
+                    """))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void givenSessionCookieAndCsrfWhenMutatingLeadThenRequestSucceeds() throws Exception {
+        MockHttpSession session = loginSession("alice.sales@example.com");
+
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
+                .session(session)
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "status": "CONTACTED"
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("CONTACTED"));
     }
 
     @Test
@@ -399,5 +526,20 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
 
     private String bearer(String userId) {
         return "Bearer user:" + userId;
+    }
+
+    private MockHttpSession loginSession(String email) throws Exception {
+        MvcResult loginResult = mockMvc.perform(post("/api/v1/auth/login")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "email": "%s",
+                      "password": "KeyloopDemo!2026"
+                    }
+                    """.formatted(email)))
+            .andExpect(status().isOk())
+            .andReturn();
+        return (MockHttpSession) loginResult.getRequest().getSession(false);
     }
 }

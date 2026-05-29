@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart TB
-    Client["React + Vite dashboard"] --> Security["Spring Security + RequestLoggingFilter"]
+    Client["React + Vite dashboard"] --> Security["Spring Security session auth + CSRF + RequestLoggingFilter"]
     ApiTools["cURL / OpenAPI verification"] --> Security
     Security --> Controller["lead/api controllers"]
     Controller --> Service["lead/application use-case interfaces"]
@@ -19,9 +19,9 @@ flowchart TB
 
 | Component | Role |
 |---|---|
-| React + Vite dashboard | Implements the persona selector, lead inbox, lead detail, activity logging, status updates, assignment, and summary flows. |
+| React + Vite dashboard | Implements email/password login, admin-only staff account creation, lead inbox, lead detail, activity logging, status updates, assignment, and summary flows. |
 | cURL / OpenAPI verification | Exercises REST contracts directly outside the dashboard when reviewing or debugging API behavior. |
-| Spring Security | Parses local bearer tokens and requires authentication for lead APIs. |
+| Spring Security | Authenticates staff email/password sessions, enforces CSRF for session-backed writes, keeps non-prod local bearer compatibility, and requires authentication for lead APIs. |
 | RequestLoggingFilter | Generates or accepts `X-Request-Id`, stores it in MDC as `traceId`, logs request start/end, and echoes the header. |
 | Lead controllers | Thin HTTP adapters for validation, routing, response envelopes, and mapping HTTP DTOs to application commands. |
 | Application services | Own use cases, transactions, RBAC decisions, and service-level logs. They depend on interfaces only. |

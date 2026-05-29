@@ -1,6 +1,6 @@
 # Data Dictionary
 
-The dictionary below is sourced from `src/main/resources/db/migration/V1__Create_crm_schema.sql`. Where API request validation is stricter or clarifies intent, the validation note is included in the description.
+The dictionary below is sourced from Flyway migrations under `src/main/resources/db/migration`. Where API request validation is stricter or clarifies intent, the validation note is included in the description.
 
 ## `dealerships`
 
@@ -19,9 +19,10 @@ The dictionary below is sourced from `src/main/resources/db/migration/V1__Create
 |---|---|---|---|---|---|
 | `id` | `uuid` | Yes | Application generated | Primary key | Authenticated staff or integration user identifier. |
 | `dealership_id` | `uuid` | Yes | Caller/admin selected | FK to `dealerships(id)` | Tenant scope for authorization and data visibility. |
-| `email` | `varchar(320)` | Yes | Admin provided | Unique index `ux_app_users_dealership_email` on `(dealership_id, lower(email))` | Login/contact email, unique within a dealership case-insensitively. |
+| `email` | `varchar(320)` | Yes | Admin provided | Unique index `ux_app_users_dealership_email` on `(dealership_id, lower(email))`; global unique index `ux_app_users_email` on `lower(email)` | Login/contact email, globally unique case-insensitively for email/password login. |
 | `display_name` | `varchar(160)` | Yes | Admin provided | None | Human-readable staff name shown in assignment/activity responses. |
-| `role` | `varchar(40)` | Yes | Admin provided | Check `WEBSITE_INTEGRATION`, `SALES`, `MANAGER`, `ADMIN` | RBAC role loaded from the database after local bearer authentication. |
+| `password_hash` | `varchar(255)` | Yes | Password encoder | None | BCrypt password hash used for email/password login; plaintext passwords are never stored. |
+| `role` | `varchar(40)` | Yes | Admin provided | Check `WEBSITE_INTEGRATION`, `SALES`, `MANAGER`, `ADMIN` | RBAC role loaded from the database after authentication. |
 | `active` | `boolean` | Yes | Admin provided | None | Inactive users cannot authenticate for lead APIs. |
 | `created_at` | `timestamptz` | Yes | Application/seed timestamp | None | Row creation timestamp. |
 | `updated_at` | `timestamptz` | Yes | Application/seed timestamp | None | Last update timestamp. |

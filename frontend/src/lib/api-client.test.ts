@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { apiRequest } from './api-client'
+import { apiRequest, clearCsrfToken } from './api-client'
 
 describe('apiRequest', () => {
   afterEach(() => {
+    clearCsrfToken()
     vi.restoreAllMocks()
   })
 
-  it('shouldAttachBearerAndRequestIdWhenCallingApi', async () => {
+  it('shouldAttachCredentialsAndRequestIdWhenCallingApi', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       void input
       void init
@@ -19,16 +20,47 @@ describe('apiRequest', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await apiRequest('/api/v1/leads', {
-      tokenUserId: '20000000-0000-0000-0000-000000000003',
       searchParams: { page: 0, limit: 10 },
     })
 
     const request = fetchMock.mock.calls[0]!
     const headers = request[1]?.headers as Headers
     expect(String(request[0])).toContain('/api/v1/leads?page=0&limit=10')
-    expect(headers.get('Authorization')).toBe(
-      'Bearer user:20000000-0000-0000-0000-000000000003',
-    )
+    expect(request[1]?.credentials).toBe('include')
+    expect(headers.get('Authorization')).toBeNull()
     expect(headers.get('X-Request-Id')).toBeTruthy()
+  })
+
+  it('shouldFetchCsrfAndAttachHeaderWhenMutatingApi', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({
+        data: {
+          headerName: 'X-CSRF-TOKEN',
+          parameterName: '_csrf',
+          token: 'csrf-token',
+        },
+        message: 'OK',
+        statusCode: 200,
+      }))
+      .mockResolvedValueOnce(Response.json({
+        data: { status: 'CONTACTED' },
+        message: 'OK',
+        statusCode: 200,
+      }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await apiRequest('/api/v1/leads/70000000-0000-0000-0000-000000000001/status', {
+      method: 'PATCH',
+      body: { status: 'CONTACTED' },
+    })
+
+    const csrfRequest = fetchMock.mock.calls[0]!
+    const mutationRequest = fetchMock.mock.calls[1]!
+    const headers = mutationRequest[1]?.headers as Headers
+    expect(String(csrfRequest[0])).toContain('/api/v1/auth/csrf')
+    expect(mutationRequest[1]?.credentials).toBe('include')
+    expect(headers.get('X-CSRF-TOKEN')).toBe('csrf-token')
+    expect(headers.get('Content-Type')).toBe('application/json')
   })
 })
