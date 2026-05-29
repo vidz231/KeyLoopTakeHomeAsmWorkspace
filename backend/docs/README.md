@@ -18,6 +18,7 @@ This folder is organized as an IEEE-style Software Requirements Specification pa
 
 - [Context diagram](architecture/context.md)
 - [High-level architecture](architecture/high-level-architecture.md)
+- [Screenflow diagram](architecture/screenflow.md)
 - [Main sequence diagrams](architecture/sequences.md)
 - [Implementation workflow](architecture/implementation-workflow.md)
 - [Package boundaries](architecture/package-boundaries.md)
