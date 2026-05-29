@@ -1,0 +1,250 @@
+package com.keyloop.leads.lead.application;
+
+import com.keyloop.leads.lead.application.contract.LeadContracts.CreateLeadCommand;
+import com.keyloop.leads.lead.application.contract.LeadContracts.LeadDetailResponse;
+import com.keyloop.leads.lead.application.contract.LeadContracts.LeadSummaryResponse;
+import com.keyloop.leads.lead.application.contract.LeadContracts.PagedResponse;
+import com.keyloop.leads.lead.application.contract.LeadContracts.UpdateLeadStatusCommand;
+import com.keyloop.leads.lead.application.port.CampaignPort;
+import com.keyloop.leads.lead.application.port.CustomerPort;
+import com.keyloop.leads.lead.application.port.LeadActivityPort;
+import com.keyloop.leads.lead.application.port.LeadPort;
+import com.keyloop.leads.lead.application.port.LeadSourcePort;
+import com.keyloop.leads.lead.application.port.VehiclePort;
+import com.keyloop.leads.lead.domain.AppUser;
+import com.keyloop.leads.lead.domain.Campaign;
+import com.keyloop.leads.lead.domain.Customer;
+import com.keyloop.leads.lead.domain.Lead;
+import com.keyloop.leads.lead.domain.LeadPriority;
+import com.keyloop.leads.lead.domain.LeadSource;
+import com.keyloop.leads.lead.domain.LeadStatus;
+import com.keyloop.leads.lead.domain.UserRole;
+import com.keyloop.leads.lead.domain.Vehicle;
+import com.keyloop.leads.shared.logging.CidLogContext;
+import java.util.Locale;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class DefaultLeadService implements LeadService {
+
+    private static final Logger log = LoggerFactory.getLogger(DefaultLeadService.class);
+
+    private final AuthenticatedUserService authenticatedUserService;
+    private final LeadAccessPolicy leadAccessPolicy;
+    private final LeadPort leadPort;
+    private final CustomerPort customerPort;
+    private final VehiclePort vehiclePort;
+    private final LeadSourcePort leadSourcePort;
+    private final CampaignPort campaignPort;
+    private final LeadActivityPort leadActivityPort;
+    private final LeadResponseMapper mapper;
+
+    public DefaultLeadService(
+        AuthenticatedUserService authenticatedUserService,
+        LeadAccessPolicy leadAccessPolicy,
+        LeadPort leadPort,
+        CustomerPort customerPort,
+        VehiclePort vehiclePort,
+        LeadSourcePort leadSourcePort,
+        CampaignPort campaignPort,
+        LeadActivityPort leadActivityPort,
+        LeadResponseMapper mapper
+    ) {
+        this.authenticatedUserService = authenticatedUserService;
+        this.leadAccessPolicy = leadAccessPolicy;
+        this.leadPort = leadPort;
+        this.customerPort = customerPort;
+        this.vehiclePort = vehiclePort;
+        this.leadSourcePort = leadSourcePort;
+        this.campaignPort = campaignPort;
+        this.leadActivityPort = leadActivityPort;
+        this.mapper = mapper;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PagedResponse<LeadSummaryResponse> listLeads(
+        Authentication authentication,
+        LeadStatus status,
+        String sourceCode,
+        UUID campaignId,
+        UUID assignedUserId,
+        String search,
+        int page,
+        int limit
+    ) {
+        AppUser user = authenticatedUserService.currentUser(authentication);
+        require(leadAccessPolicy.canReadInbox(user));
+
+        int safePage = Math.max(page, 0);
+        int safeLimit = Math.max(1, Math.min(limit, 100));
+        boolean assignedOnly = user.getRole() == UserRole.SALES;
+        Page<Lead> result = leadPort.searchInbox(
+            user.getDealership().getId(),
+            user.getId(),
+            assignedOnly,
+            status,
+            normalizeSourceCode(sourceCode),
+            campaignId,
+            assignedUserId,
+            normalizeSearch(search),
+            PageRequest.of(safePage, safeLimit, Sort.by(Sort.Direction.DESC, "receivedAt"))
+        );
+
+        log.info(
+            "lead_service event=list_leads result_count={} total_items={} user_role={} request_id={}",
+            result.getNumberOfElements(),
+            result.getTotalElements(),
+            user.getRole(),
+            CidLogContext.currentRequestId()
+        );
+        return new PagedResponse<>(
+            result.getContent().stream().map(mapper::summary).toList(),
+            safePage,
+            safeLimit,
+            result.getTotalElements(),
+            result.getTotalPages(),
+            result.hasNext()
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public LeadDetailResponse leadDetail(Authentication authentication, UUID leadId) {
+        AppUser user = authenticatedUserService.currentUser(authentication);
+        Lead lead = lead(leadId);
+        require(leadAccessPolicy.canReadLead(user, lead));
+        return mapper.detail(lead, leadActivityPort.findTimelineByLeadId(leadId));
+    }
+
+    @Override
+    @Transactional
+    public LeadDetailResponse createLead(Authentication authentication, CreateLeadCommand command) {
+        AppUser user = authenticatedUserService.currentUser(authentication);
+        require(leadAccessPolicy.canCreateLead(user));
+
+        LeadSource source = leadSourcePort.findActiveByCode(normalizeSourceCode(command.sourceCode()))
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown lead source"));
+        Campaign campaign = command.campaignId() == null ? null : campaignPort
+            .findByIdAndDealership(command.campaignId(), user.getDealership().getId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown campaign"));
+
+        Customer customer = customer(command, user);
+        Vehicle vehicle = vehicle(command, user);
+        Lead lead = leadPort.save(new Lead(
+            user.getDealership(),
+            customer,
+            vehicle,
+            source,
+            campaign,
+            command.priority() == null ? LeadPriority.NORMAL : command.priority(),
+            command.inquiryMessage(),
+            command.receivedAt()
+        ));
+
+        log.info(
+            "lead_service event=create_lead lead_id={} dealership_id={} source_code={} request_id={}",
+            lead.getId(),
+            lead.getDealership().getId(),
+            lead.getSource().getCode(),
+            CidLogContext.currentRequestId()
+        );
+        return mapper.detail(lead, leadActivityPort.findTimelineByLeadId(lead.getId()));
+    }
+
+    @Override
+    @Transactional
+    public LeadDetailResponse updateStatus(Authentication authentication, UUID leadId, UpdateLeadStatusCommand command) {
+        AppUser user = authenticatedUserService.currentUser(authentication);
+        Lead lead = lead(leadId);
+        require(leadAccessPolicy.canUpdateStatus(user, lead));
+        lead.updateStatus(command.status());
+        leadPort.save(lead);
+
+        log.info(
+            "lead_service event=update_status lead_id={} status={} request_id={}",
+            lead.getId(),
+            lead.getStatus(),
+            CidLogContext.currentRequestId()
+        );
+        return mapper.detail(lead, leadActivityPort.findTimelineByLeadId(leadId));
+    }
+
+    private Customer customer(CreateLeadCommand command, AppUser user) {
+        String email = normalizeBlank(command.customer().email());
+        if (email != null) {
+            return customerPort.findByDealershipAndEmail(user.getDealership().getId(), email)
+                .orElseGet(() -> customerPort.save(new Customer(
+                    user.getDealership(),
+                    command.customer().firstName(),
+                    command.customer().lastName(),
+                    email,
+                    command.customer().phone()
+                )));
+        }
+        return customerPort.save(new Customer(
+            user.getDealership(),
+            command.customer().firstName(),
+            command.customer().lastName(),
+            null,
+            command.customer().phone()
+        ));
+    }
+
+    private Vehicle vehicle(CreateLeadCommand command, AppUser user) {
+        String vin = normalizeBlank(command.vehicle().vin());
+        if (vin != null) {
+            return vehiclePort.findByDealershipAndVin(user.getDealership().getId(), vin)
+                .orElseGet(() -> vehiclePort.save(new Vehicle(
+                    user.getDealership(),
+                    vin,
+                    command.vehicle().make(),
+                    command.vehicle().model(),
+                    command.vehicle().modelYear(),
+                    command.vehicle().registrationNumber()
+                )));
+        }
+        return vehiclePort.save(new Vehicle(
+            user.getDealership(),
+            null,
+            command.vehicle().make(),
+            command.vehicle().model(),
+            command.vehicle().modelYear(),
+            command.vehicle().registrationNumber()
+        ));
+    }
+
+    private Lead lead(UUID leadId) {
+        return leadPort.findById(leadId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lead not found"));
+    }
+
+    private void require(boolean allowed) {
+        if (!allowed) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+        }
+    }
+
+    private String normalizeSourceCode(String sourceCode) {
+        return normalizeBlank(sourceCode) == null ? null : sourceCode.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private String normalizeSearch(String search) {
+        String normalized = normalizeBlank(search);
+        return normalized == null ? "" : normalized;
+    }
+
+    private String normalizeBlank(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+}
