@@ -1,0 +1,61 @@
+# 03 - Functional Requirements
+
+## FR-001 Lead Inbox
+
+The system shall expose a paged lead inbox at `GET /api/v1/leads`.
+
+Acceptance criteria:
+
+- Given authenticated salesperson A has assigned leads, when they call `GET /api/v1/leads`, then only dealership-visible assigned leads are returned by default.
+- Given a manager has dealership leads, when they call `GET /api/v1/leads`, then all leads for that dealership are returned.
+- Given filters are provided for status, source, campaign, assigned user, or search text, when the inbox endpoint is called, then the paged response reflects those filters.
+
+## FR-002 Lead Detail And Activity Timeline
+
+The system shall expose complete lead details at `GET /api/v1/leads/{leadId}`.
+
+Acceptance criteria:
+
+- Given a lead exists with customer, vehicle, source, campaign, assignment, and activities, when an authorized user calls `GET /api/v1/leads/{leadId}`, then the response contains all lead details and a chronological activity log.
+- Given activities share the same `occurred_at`, when the detail response is built, then activities are ordered by `occurred_at` then `created_at`.
+- Given a user from another dealership requests the lead, when authorization is checked, then the API returns `403` with `requestId`.
+
+## FR-003 Follow-Up Activity Logging
+
+The system shall persist follow-up activities at `POST /api/v1/leads/{leadId}/activities`.
+
+Acceptance criteria:
+
+- Given an authorized user submits a valid activity, when `POST /api/v1/leads/{leadId}/activities` is called, then a new activity is persisted with actor, type, summary, notes, timestamps, and optional next follow-up date.
+- Given an invalid activity type or blank summary is submitted, when validation runs, then the API returns `400` with a validation error and `requestId`.
+- Given the activity is created, when the lead detail is fetched, then the activity appears in chronological order.
+
+## FR-004 Lead Assignment And Reassignment
+
+The system shall allow managers and admins to assign or reassign leads at `PATCH /api/v1/leads/{leadId}/assignment`.
+
+Acceptance criteria:
+
+- Given a manager assigns an unassigned lead, when `PATCH /api/v1/leads/{leadId}/assignment` is called, then the active assignment row is created.
+- Given a lead already has an active assignment, when a manager reassigns it, then the previous assignment is closed with `ended_at` and the new assignment becomes active.
+- Given a salesperson attempts to assign a lead, when authorization runs, then the API returns `403`.
+
+## FR-005 Website Lead Creation
+
+The system shall allow website integration, managers, and admins to create leads at `POST /api/v1/leads`.
+
+Acceptance criteria:
+
+- Given a valid website lead request contains customer, vehicle, source, optional campaign, priority, inquiry message, and received timestamp, when the lead is created, then a `NEW` lead is persisted and returned.
+- Given the request contains an existing customer email in the same dealership, when the lead is created, then the existing customer profile is reused.
+- Given the request omits priority or received timestamp, when the lead is created, then priority defaults to `NORMAL` and received timestamp defaults to the application timestamp.
+
+## FR-006 Lead Status Update
+
+The system shall allow authorized users to update lead status at `PATCH /api/v1/leads/{leadId}/status`.
+
+Acceptance criteria:
+
+- Given a user can update the lead, when a valid status is submitted, then the lead status changes and `updated_at` is touched.
+- Given the submitted status is invalid or missing, when validation runs, then the API returns `400`.
+- Given the user is not authorized for the lead, when authorization runs, then the API returns `403`.

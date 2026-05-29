@@ -1,0 +1,129 @@
+# Data Dictionary
+
+The dictionary below is sourced from `src/main/resources/db/migration/V1__Create_crm_schema.sql`. Where API request validation is stricter or clarifies intent, the validation note is included in the description.
+
+## `dealerships`
+
+| Column | Type | Required | Default/source | Constraints/indexes | Description |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Yes | Application generated | Primary key | Dealership identifier and tenant boundary. |
+| `code` | `varchar(50)` | Yes | Seed/admin provided | Unique | Stable dealership code used for operations and support. |
+| `name` | `varchar(160)` | Yes | Seed/admin provided | None | Display name of the dealership. |
+| `timezone` | `varchar(80)` | Yes | Seed/admin provided | None | Dealership timezone for local operational reporting. |
+| `created_at` | `timestamptz` | Yes | Application/seed timestamp | None | Row creation timestamp. |
+| `updated_at` | `timestamptz` | Yes | Application/seed timestamp | None | Last update timestamp. |
+
+## `app_users`
+
+| Column | Type | Required | Default/source | Constraints/indexes | Description |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Yes | Application generated | Primary key | Authenticated staff or integration user identifier. |
+| `dealership_id` | `uuid` | Yes | Caller/admin selected | FK to `dealerships(id)` | Tenant scope for authorization and data visibility. |
+| `email` | `varchar(320)` | Yes | Admin provided | Unique index `ux_app_users_dealership_email` on `(dealership_id, lower(email))` | Login/contact email, unique within a dealership case-insensitively. |
+| `display_name` | `varchar(160)` | Yes | Admin provided | None | Human-readable staff name shown in assignment/activity responses. |
+| `role` | `varchar(40)` | Yes | Admin provided | Check `WEBSITE_INTEGRATION`, `SALES`, `MANAGER`, `ADMIN` | RBAC role loaded from the database after local bearer authentication. |
+| `active` | `boolean` | Yes | Admin provided | None | Inactive users cannot authenticate for lead APIs. |
+| `created_at` | `timestamptz` | Yes | Application/seed timestamp | None | Row creation timestamp. |
+| `updated_at` | `timestamptz` | Yes | Application/seed timestamp | None | Last update timestamp. |
+
+## `customers`
+
+| Column | Type | Required | Default/source | Constraints/indexes | Description |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Yes | Application generated | Primary key | Customer profile identifier. |
+| `dealership_id` | `uuid` | Yes | Derived from caller | FK to `dealerships(id)` | Tenant scope for the customer. |
+| `first_name` | `varchar(120)` | Yes | API request | None | Customer first name; API requires non-blank and max 120 characters. |
+| `last_name` | `varchar(120)` | Yes | API request | None | Customer last name; API requires non-blank and max 120 characters. |
+| `email` | `varchar(320)` | No | API request | Partial index `ix_customers_dealership_email` on `(dealership_id, lower(email)) where email is not null` | Optional email; API max 320 characters; used to reuse a customer within a dealership when present. |
+| `phone` | `varchar(40)` | No | API request | Partial index `ix_customers_dealership_phone` on `(dealership_id, phone) where phone is not null` | Optional phone number; API max 40 characters. |
+| `created_at` | `timestamptz` | Yes | Application timestamp | None | Row creation timestamp. |
+| `updated_at` | `timestamptz` | Yes | Application timestamp | None | Last update timestamp. |
+
+## `vehicles`
+
+| Column | Type | Required | Default/source | Constraints/indexes | Description |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Yes | Application generated | Primary key | Vehicle-of-interest identifier. |
+| `dealership_id` | `uuid` | Yes | Derived from caller | FK to `dealerships(id)` | Tenant scope for the vehicle record. |
+| `vin` | `varchar(17)` | No | API request | Partial unique index `ux_vehicles_dealership_vin` on `(dealership_id, upper(vin)) where vin is not null` | Optional VIN; API max 17 characters; unique within dealership when present. |
+| `make` | `varchar(80)` | Yes | API request | None | Vehicle make; API requires non-blank and max 80 characters. |
+| `model` | `varchar(80)` | Yes | API request | None | Vehicle model; API requires non-blank and max 80 characters. |
+| `model_year` | `integer` | No | API request | None | Optional model year; no database range constraint in v1. |
+| `registration_number` | `varchar(40)` | No | API request | Partial index `ix_vehicles_dealership_registration` on `(dealership_id, registration_number) where registration_number is not null` | Optional registration number; API max 40 characters. |
+| `created_at` | `timestamptz` | Yes | Application timestamp | None | Row creation timestamp. |
+| `updated_at` | `timestamptz` | Yes | Application timestamp | None | Last update timestamp. |
+
+## `lead_sources`
+
+| Column | Type | Required | Default/source | Constraints/indexes | Description |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Yes | Application/seed generated | Primary key | Lead source identifier. |
+| `code` | `varchar(50)` | Yes | Seed/admin provided | Unique | Source code referenced by `CreateLeadRequest.sourceCode`; API requires non-blank and max 50 characters. |
+| `name` | `varchar(120)` | Yes | Seed/admin provided | None | Display name for the lead source. |
+| `channel` | `varchar(40)` | Yes | Seed/admin provided | Check `WEBSITE`, `PHONE`, `EMAIL`, `THIRD_PARTY` | Source channel used for attribution/reporting. |
+| `active` | `boolean` | Yes | Seed/admin provided | None | Indicates whether the source is available for lead creation. |
+
+## `campaigns`
+
+| Column | Type | Required | Default/source | Constraints/indexes | Description |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Yes | Application/seed generated | Primary key | Marketing campaign identifier. |
+| `dealership_id` | `uuid` | Yes | Admin selected | FK to `dealerships(id)`; index `ix_campaigns_dealership_status` with `status` | Tenant scope for campaign attribution. |
+| `name` | `varchar(160)` | Yes | Admin provided | None | Campaign display name. |
+| `status` | `varchar(40)` | Yes | Admin provided | Check `DRAFT`, `ACTIVE`, `PAUSED`, `ENDED`; index `ix_campaigns_dealership_status` | Campaign lifecycle state. |
+| `starts_at` | `timestamptz` | No | Admin provided | None | Optional campaign start timestamp. |
+| `ends_at` | `timestamptz` | No | Admin provided | None | Optional campaign end timestamp. |
+| `created_at` | `timestamptz` | Yes | Application/seed timestamp | None | Row creation timestamp. |
+| `updated_at` | `timestamptz` | Yes | Application/seed timestamp | None | Last update timestamp. |
+
+## `leads`
+
+| Column | Type | Required | Default/source | Constraints/indexes | Description |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Yes | Application generated | Primary key | Lead identifier used by REST endpoints. |
+| `dealership_id` | `uuid` | Yes | Derived from caller | FK to `dealerships(id)`; index `ix_leads_dealership_status_received` with `status`, `received_at desc` | Tenant boundary for lead access. |
+| `customer_id` | `uuid` | Yes | Created/reused from request | FK to `customers(id)` | Customer who submitted the lead. |
+| `vehicle_id` | `uuid` | Yes | Created/reused from request | FK to `vehicles(id)` | Vehicle of interest. |
+| `source_id` | `uuid` | Yes | Resolved from `sourceCode` | FK to `lead_sources(id)`; index `ix_leads_source` | Lead origin/source taxonomy. |
+| `campaign_id` | `uuid` | No | API request | FK to `campaigns(id)`; partial index `ix_leads_campaign where campaign_id is not null` | Optional marketing campaign attribution. |
+| `status` | `varchar(40)` | Yes | Application default `NEW` | Check `NEW`, `CONTACTED`, `QUALIFIED`, `APPOINTMENT_SET`, `CLOSED_WON`, `CLOSED_LOST`; index `ix_leads_dealership_status_received` | Sales pipeline status. |
+| `priority` | `varchar(40)` | Yes | API request or application default `NORMAL` | Check `LOW`, `NORMAL`, `HIGH`, `URGENT` | Lead priority for inbox sorting/triage. |
+| `inquiry_message` | `varchar(2000)` | No | API request | None | Optional customer inquiry body; API max 2000 characters. |
+| `received_at` | `timestamptz` | Yes | API request or application timestamp | Index `ix_leads_dealership_status_received` | Time the lead was received from the channel. |
+| `created_at` | `timestamptz` | Yes | Application timestamp | None | Row creation timestamp. |
+| `updated_at` | `timestamptz` | Yes | Application timestamp | None | Last update timestamp; touched by status, assignment, and activity changes. |
+
+## `lead_assignments`
+
+| Column | Type | Required | Default/source | Constraints/indexes | Description |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Yes | Application generated | Primary key | Assignment history row identifier. |
+| `lead_id` | `uuid` | Yes | Path parameter | FK to `leads(id) on delete cascade`; partial unique index `ux_lead_assignments_active where ended_at is null` | Lead being assigned; deleting a lead removes assignment history. |
+| `assigned_to_user_id` | `uuid` | Yes | API request | FK to `app_users(id)`; partial index `ix_lead_assignments_assigned_to_active` with `lead_id where ended_at is null` | Active salesperson/owner receiving the lead. |
+| `assigned_by_user_id` | `uuid` | Yes | Authenticated user | FK to `app_users(id)` | Manager/admin who performed the assignment. |
+| `assigned_at` | `timestamptz` | Yes | Application timestamp | None | Time the assignment became active. |
+| `ended_at` | `timestamptz` | No | Application timestamp when reassigned | Partial unique index `ux_lead_assignments_active where ended_at is null` | Null means active; set when reassignment closes the row. |
+
+## `lead_activities`
+
+| Column | Type | Required | Default/source | Constraints/indexes | Description |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Yes | Application generated | Primary key | Activity identifier. |
+| `lead_id` | `uuid` | Yes | Path parameter | FK to `leads(id) on delete cascade`; index `ix_lead_activities_lead_timeline` with `occurred_at`, `created_at` | Lead whose timeline owns the activity. |
+| `actor_user_id` | `uuid` | Yes | Authenticated user | FK to `app_users(id)` | User who logged the activity. |
+| `type` | `varchar(40)` | Yes | API request | Check `CALL`, `EMAIL`, `SMS`, `NOTE`, `MEETING` | Activity category; API requires a valid enum value. |
+| `summary` | `varchar(220)` | Yes | API request | None | Short activity summary; API requires non-blank and max 220 characters. |
+| `notes` | `varchar(2000)` | No | API request | None | Optional activity notes; API max 2000 characters. |
+| `occurred_at` | `timestamptz` | Yes | API request or application timestamp | Index `ix_lead_activities_lead_timeline` | When the activity happened; timeline sorts by this then `created_at`. |
+| `next_follow_up_at` | `timestamptz` | No | API request | None | Optional next follow-up timestamp. |
+| `created_at` | `timestamptz` | Yes | Application timestamp | Index `ix_lead_activities_lead_timeline` | Time the activity row was created. |
+
+## Constraints And Indexes
+
+- `app_users.role`: one of `WEBSITE_INTEGRATION`, `SALES`, `MANAGER`, `ADMIN`.
+- `leads.status`: one of `NEW`, `CONTACTED`, `QUALIFIED`, `APPOINTMENT_SET`, `CLOSED_WON`, `CLOSED_LOST`.
+- `leads.priority`: one of `LOW`, `NORMAL`, `HIGH`, `URGENT`.
+- `lead_activities.type`: one of `CALL`, `EMAIL`, `SMS`, `NOTE`, `MEETING`.
+- Active assignments are enforced with a partial unique index on `lead_assignments(lead_id) where ended_at is null`.
+- Lead inbox queries are supported by indexes on dealership/status, received date, source, campaign, customer, vehicle, assignment, and activity timeline ordering.
+- Customers and vehicles remain dealership-scoped to preserve tenant boundaries.

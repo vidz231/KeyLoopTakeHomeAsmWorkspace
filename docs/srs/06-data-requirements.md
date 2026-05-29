@@ -1,0 +1,28 @@
+# 06 - Data Requirements
+
+## Data Model
+
+The service uses a normalized dealership-scoped CRM model.
+
+- [ERD](../data/erd.md)
+- [Data dictionary](../data/data-dictionary.md)
+- [RBAC permissions](../data/rbac.md)
+
+## Core Entities
+
+- `dealerships` defines the tenant boundary.
+- `app_users` stores authenticated staff and integration users.
+- `customers` stores lead customer profiles.
+- `vehicles` stores vehicles of interest.
+- `lead_sources` stores website/source taxonomy.
+- `campaigns` stores marketing attribution.
+- `leads` stores the core sales lead.
+- `lead_assignments` stores assignment history.
+- `lead_activities` stores follow-up timeline events.
+
+## Schema Governance
+
+- Flyway owns schema evolution.
+- Hibernate uses schema validation discipline through application configuration.
+- Dealership-scoped foreign keys and indexes support tenant isolation and reviewer-visible query behavior.
+- Active assignment uniqueness is enforced with a partial unique index on `lead_assignments(lead_id) where ended_at is null`.

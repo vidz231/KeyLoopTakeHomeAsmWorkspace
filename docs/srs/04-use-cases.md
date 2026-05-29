@@ -1,0 +1,115 @@
+# 04 - Use Cases
+
+Mermaid does not provide a native UML use-case diagram, so this documentation uses a `flowchart` to show actors and use cases.
+
+```mermaid
+flowchart LR
+    WebsiteIntegration["Website Integration"] --> CreateLead["Create Website Lead"]
+    Sales["Salesperson"] --> ViewInbox["View Lead Inbox"]
+    Sales --> ViewDetail["View Lead Detail"]
+    Sales --> LogActivity["Log Follow-up Activity"]
+    Sales --> UpdateStatus["Update Lead Status"]
+    Manager["Manager"] --> ViewInbox
+    Manager --> ViewDetail
+    Manager --> LogActivity
+    Manager --> UpdateStatus
+    Manager --> AssignLead["Assign or Reassign Lead"]
+    Admin["Admin"] --> ViewInbox
+    Admin --> ViewDetail
+    Admin --> LogActivity
+    Admin --> UpdateStatus
+    Admin --> AssignLead
+    Admin --> ManageReferenceData["Manage CRM Reference Data"]
+
+    CreateLead --> LeadApi["Spring Boot Lead Management API"]
+    ViewInbox --> LeadApi
+    ViewDetail --> LeadApi
+    LogActivity --> LeadApi
+    UpdateStatus --> LeadApi
+    AssignLead --> LeadApi
+    ManageReferenceData -.-> CrmSchema["CRM schema + Flyway seed data"]
+```
+
+## Create Website Lead
+
+| Field | Description |
+|---|---|
+| Primary actor | Website Integration |
+| Goal | Create a new lead from a dealership website inquiry with customer, vehicle, source, optional campaign, priority, message, and received timestamp. |
+| Trigger | Website integration submits `POST /api/v1/leads`. |
+| Preconditions | Caller is authenticated as an active `WEBSITE_INTEGRATION`, `MANAGER`, or `ADMIN` user; `sourceCode` exists in `lead_sources`; optional `campaignId` belongs to the caller's dealership. |
+| Main success flow | API validates the request, loads the authenticated user, resolves dealership/source/campaign, reuses a matching dealership customer by email when present, creates or reuses the vehicle where supported, persists the lead with `NEW` status, and returns `LeadDetailResponse`. |
+| Postconditions | A `leads` row exists with linked customer, vehicle, source, optional campaign, audit timestamps, and request correlation logs. |
+| Failure paths | Invalid request, missing source, or missing/out-of-scope campaign returns `400`; missing or inactive caller returns `401`; unsupported role returns `403`. |
+
+## View Lead Inbox
+
+| Field | Description |
+|---|---|
+| Primary actor | Salesperson, Manager, Admin |
+| Goal | See a paged list of leads that the actor is authorized to work. |
+| Trigger | Actor calls `GET /api/v1/leads` with optional filters for status, source, campaign, assigned user, search text, page, and limit. |
+| Preconditions | Caller is authenticated and active; caller has lead read access; filters contain valid enum/UUID values when supplied. |
+| Main success flow | API validates query parameters, applies RBAC scope, applies filters, loads a page of lead summaries, and returns `PagedResponse<LeadSummaryResponse>`. |
+| Postconditions | No data is mutated; response contains only leads visible to the actor. |
+| Failure paths | Invalid query values return `400`; unauthenticated calls return `401`; unsupported role returns `403`. |
+
+## View Lead Detail
+
+| Field | Description |
+|---|---|
+| Primary actor | Salesperson, Manager, Admin |
+| Goal | Open one lead with customer, vehicle, source, campaign, active assignment, and chronological activity timeline. |
+| Trigger | Actor calls `GET /api/v1/leads/{leadId}`. |
+| Preconditions | Caller is authenticated and active; lead exists; caller is assigned to the lead or has dealership-level lead access. |
+| Main success flow | API loads the lead aggregate, checks dealership and assignment access, sorts activities by `occurred_at` then `created_at`, and returns `LeadDetailResponse`. |
+| Postconditions | No data is mutated; response contains full lead detail and activity history visible to the actor. |
+| Failure paths | Unknown lead returns `404`; lead outside caller scope returns `403` with `requestId`; unauthenticated calls return `401`. |
+
+## Log Follow-up Activity
+
+| Field | Description |
+|---|---|
+| Primary actor | Salesperson, Manager, Admin |
+| Goal | Persist a call, email, SMS, note, or meeting against a lead for audit and follow-up history. |
+| Trigger | Actor calls `POST /api/v1/leads/{leadId}/activities`. |
+| Preconditions | Caller is authenticated and active; lead exists; caller has access to the lead; request has a valid `type` and non-blank `summary`. |
+| Main success flow | API validates the request, checks `lead:activity:create`, inserts `lead_activities`, touches the parent lead `updated_at`, and returns `LeadActivityResponse`. |
+| Postconditions | A new activity row exists and appears in the lead detail timeline. |
+| Failure paths | Invalid type or blank/oversized summary returns `400`; unknown lead returns `404`; out-of-scope lead returns `403` with `requestId`. |
+
+## Update Lead Status
+
+| Field | Description |
+|---|---|
+| Primary actor | Salesperson, Manager, Admin |
+| Goal | Move a lead through the sales pipeline status values. |
+| Trigger | Actor calls `PATCH /api/v1/leads/{leadId}/status`. |
+| Preconditions | Caller is authenticated and active; lead exists; caller has status update permission for the lead; requested status is a valid `LeadStatus`. |
+| Main success flow | API validates the status, checks access, updates the lead status, touches `updated_at`, and returns the updated `LeadDetailResponse`. |
+| Postconditions | Lead status and `updated_at` reflect the change. |
+| Failure paths | Invalid status returns `400`; unknown lead returns `404`; salesperson outside assignment or dealership returns `403`. |
+
+## Assign or Reassign Lead
+
+| Field | Description |
+|---|---|
+| Primary actor | Manager, Admin |
+| Goal | Route a lead to the correct salesperson while preserving assignment history. |
+| Trigger | Actor calls `PATCH /api/v1/leads/{leadId}/assignment`. |
+| Preconditions | Caller is authenticated and active; caller has `lead:assign`; lead exists in caller dealership; target user is active and belongs to the same dealership. |
+| Main success flow | API validates target user, closes any active assignment with `ended_at`, creates a new active assignment, touches the lead, and returns `LeadAssignmentResponse`. |
+| Postconditions | At most one active assignment exists for the lead; previous assignment history remains auditable. |
+| Failure paths | Salesperson caller returns `403`; unknown lead returns `404`; missing, inactive, non-sales, or cross-dealership assignee returns `400`; database partial unique index prevents two active assignments. |
+
+## Manage CRM Reference Data
+
+| Field | Description |
+|---|---|
+| Primary actor | Admin |
+| Goal | Maintain dealership configuration, users, campaigns, and lead source taxonomy for future operational use. |
+| Trigger | Admin maintenance action outside the implemented v1 lead-flow endpoints. |
+| Preconditions | Actor is authenticated as `ADMIN`; data must respect tenant boundaries and the constraints documented in the data dictionary. |
+| Main success flow | Current submission stores this reference data through Flyway seed data and the CRM schema; admin management endpoints are documented as an RBAC capability but are not part of the v1 implemented REST surface. |
+| Postconditions | Reference rows remain available for lead creation, attribution, filtering, and authorization. |
+| Failure paths | Invalid enum values, duplicate unique keys, or cross-dealership references are rejected by schema constraints or future admin API validation. |

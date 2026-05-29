@@ -1,0 +1,58 @@
+# 02 - Overall Description
+
+## Product Perspective
+
+The Sales Lead Management Tool is a dealership-scoped CRM service. It accepts leads from a website integration, exposes lead work queues to salespeople and managers, records follow-up activity, and maintains assignment history.
+
+The backend owns authorization, persistence, validation, and audit-friendly timeline behavior. A ReactJS client or cURL test harness can consume the REST API.
+
+## Actors
+
+| Actor | Description |
+|---|---|
+| Website Integration | Creates website-originated leads through the lead creation API. |
+| Salesperson | Works assigned leads, reads details, logs activities, and updates status for assigned leads. |
+| Manager | Sees dealership leads, assigns/reassigns work, logs activities, and updates status. |
+| Admin | Has manager-level lead permissions plus documented responsibility for users, campaigns, sources, and dealership configuration. |
+
+## Operating Environment
+
+- Java 21 + Spring Boot 3.5.x.
+- PostgreSQL with Flyway-managed schema migrations.
+- Local development uses Docker Compose for PostgreSQL.
+- Local auth uses bearer tokens in the shape `Authorization: Bearer user:<uuid>`.
+- OpenAPI is available outside production through Springdoc.
+
+## Technology Choices
+
+| Choice | Reason |
+|---|---|
+| Java 21 + Spring Boot 3.5.x | Mirrors the reference backend, mature REST/security/data stack, and strong hiring-signal for enterprise services. |
+| Gradle | Matches the reference repo conventions and supports concise CI commands. |
+| PostgreSQL + Flyway | Persistent relational CRM data, schema versioning, and `ddl-auto=validate` discipline. |
+| Spring Data JPA | Fast implementation with explicit repositories and transaction boundaries. |
+| Spring Security | RBAC, local dev bearer support, and a clean future JWT resource-server path. |
+| MapStruct | Compile-time mapper generation for application response mapping behind the `LeadResponseMapper` interface. |
+| ReactJS | Chosen client technology for the designed UI/demo surface; backend remains the fully implemented service layer. |
+| Docker Compose | Local PostgreSQL and repeatable reviewer setup. |
+| Docker multi-stage image | Builds a jar in one stage and runs it as a non-root user with a healthcheck. |
+| Springdoc OpenAPI | Reviewer-friendly API contract exploration outside production. |
+
+## Architecture Boundary
+
+The implementation follows dependency inversion across the main feature packages:
+
+- `lead/api`: HTTP controllers, validation DTOs, response envelopes, and command mapping.
+- `lead/application`: use-case interfaces, default implementations, application contracts, RBAC policy, and persistence ports.
+- `lead/domain`: entities, enums, and domain behavior.
+- `lead/infrastructure`: Spring Data repositories and JPA adapters that implement application ports.
+- `shared`: cross-cutting logging, security, and error handling.
+
+Application services do not import API or infrastructure classes. That rule is covered by `PackageBoundaryTest`.
+
+## Assumptions And Dependencies
+
+- Dealership is the tenant boundary for users, customers, vehicles, campaigns, leads, assignments, and activities.
+- Local auth resolves the user from the seeded `app_users` table; roles and dealership scope are database-backed.
+- Reference data for the current submission is managed through Flyway seed data.
+- Only true secrets belong in `.env`; non-secret defaults remain in tracked config, scripts, Docker Compose, or CI.
