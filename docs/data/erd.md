@@ -1,6 +1,4 @@
-# Data Model
-
-## ERD
+# Entity Relationship Diagram
 
 ```mermaid
 erDiagram
@@ -31,25 +29,6 @@ erDiagram
 | `leads` | Core sales lead | `id uuid pk`, dealership/customer/vehicle/source/campaign FKs, `status`, `priority`, `inquiry_message`, `received_at`, audit timestamps |
 | `lead_assignments` | Assignment history | `id uuid pk`, `lead_id fk`, `assigned_to_user_id fk`, `assigned_by_user_id fk`, `assigned_at`, `ended_at` |
 | `lead_activities` | Follow-up log | `id uuid pk`, `lead_id fk`, `actor_user_id fk`, `type`, `summary`, `notes`, `occurred_at`, `next_follow_up_at`, `created_at` |
-
-## Constraints And Indexes
-
-- `app_users.role`: one of `WEBSITE_INTEGRATION`, `SALES`, `MANAGER`, `ADMIN`.
-- `leads.status`: one of `NEW`, `CONTACTED`, `QUALIFIED`, `APPOINTMENT_SET`, `CLOSED_WON`, `CLOSED_LOST`.
-- `leads.priority`: one of `LOW`, `NORMAL`, `HIGH`, `URGENT`.
-- `lead_activities.type`: one of `CALL`, `EMAIL`, `SMS`, `NOTE`, `MEETING`.
-- Active assignments are enforced with a partial unique index on `lead_assignments(lead_id) where ended_at is null`.
-- Lead inbox queries are supported by indexes on dealership/status, received date, source, campaign, customer, vehicle, assignment, and activity timeline ordering.
-- Customers and vehicles remain dealership-scoped to preserve tenant boundaries.
-
-## RBAC Permissions
-
-| Role | Permissions |
-|---|---|
-| `WEBSITE_INTEGRATION` | `lead:create:web` only |
-| `SALES` | Read assigned leads, read assigned lead detail, create activities on assigned leads, update assigned lead status |
-| `MANAGER` | Read dealership leads, assign/reassign leads, update dealership lead status, create activities |
-| `ADMIN` | All manager permissions plus manage users, campaigns, sources, and dealership configuration |
 
 ## Normalization Notes
 

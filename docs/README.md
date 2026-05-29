@@ -1,0 +1,27 @@
+# Documentation Index
+
+This folder is organized as an IEEE-style Software Requirements Specification package with supporting architecture, data, and API references.
+
+## Start Here
+
+- [SRS overview](srs/README.md)
+- [Introduction](srs/01-introduction.md)
+- [Overall description](srs/02-overall-description.md)
+- [Functional requirements](srs/03-functional-requirements.md)
+- [Use cases](srs/04-use-cases.md)
+- [External interfaces](srs/05-external-interfaces.md)
+- [Data requirements](srs/06-data-requirements.md)
+- [Non-functional requirements](srs/07-non-functional-requirements.md)
+- [Appendices](srs/08-appendices.md)
+
+## Reference Sections
+
+- [Context diagram](architecture/context.md)
+- [High-level architecture](architecture/high-level-architecture.md)
+- [Main sequence diagrams](architecture/sequences.md)
+- [Implementation workflow](architecture/implementation-workflow.md)
+- [Package boundaries](architecture/package-boundaries.md)
+- [ERD](data/erd.md)
+- [Data dictionary](data/data-dictionary.md)
+- [RBAC permissions](data/rbac.md)
+- [REST API contract](api/rest-contract.md)

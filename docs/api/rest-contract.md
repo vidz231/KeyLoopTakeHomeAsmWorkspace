@@ -1,4 +1,4 @@
-# API Contract
+# REST API Contract
 
 ## Auth
 
