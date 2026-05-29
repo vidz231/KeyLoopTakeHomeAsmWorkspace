@@ -1,0 +1,217 @@
+export type UserRole = 'WEBSITE_INTEGRATION' | 'SALES' | 'MANAGER' | 'ADMIN'
+
+export type LeadStatus =
+  | 'NEW'
+  | 'CONTACTED'
+  | 'QUALIFIED'
+  | 'APPOINTMENT_SET'
+  | 'CLOSED_WON'
+  | 'CLOSED_LOST'
+
+export type LeadPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'
+
+export type LeadActivityType = 'CALL' | 'EMAIL' | 'SMS' | 'NOTE' | 'MEETING'
+
+export type CampaignStatus = 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ENDED'
+
+export type LeadSourceChannel = 'WEBSITE' | 'PHONE' | 'EMAIL' | 'THIRD_PARTY'
+
+export type Persona = {
+  id: string
+  displayName: string
+  role: UserRole
+}
+
+export const PERSONAS: Persona[] = [
+  {
+    id: '20000000-0000-0000-0000-000000000003',
+    displayName: 'Mia Manager',
+    role: 'MANAGER',
+  },
+  {
+    id: '20000000-0000-0000-0000-000000000001',
+    displayName: 'Alice Sales',
+    role: 'SALES',
+  },
+  {
+    id: '20000000-0000-0000-0000-000000000002',
+    displayName: 'Bob Sales',
+    role: 'SALES',
+  },
+  {
+    id: '20000000-0000-0000-0000-000000000004',
+    displayName: 'Andy Admin',
+    role: 'ADMIN',
+  },
+  {
+    id: '20000000-0000-0000-0000-000000000006',
+    displayName: 'Website Integration',
+    role: 'WEBSITE_INTEGRATION',
+  },
+]
+
+export type DealershipResponse = {
+  id: string
+  code: string
+  name: string
+  timezone: string
+}
+
+export type CurrentUserResponse = {
+  id: string
+  displayName: string
+  email: string
+  role: UserRole
+  dealership: DealershipResponse
+}
+
+export type EnumOptionResponse = {
+  value: string
+  label: string
+}
+
+export type CustomerResponse = {
+  id: string
+  firstName: string
+  lastName: string
+  email?: string | null
+  phone?: string | null
+}
+
+export type VehicleResponse = {
+  id: string
+  vin?: string | null
+  make: string
+  model: string
+  modelYear?: number | null
+  registrationNumber?: string | null
+}
+
+export type LeadSourceResponse = {
+  id: string
+  code: string
+  name: string
+  channel: LeadSourceChannel
+}
+
+export type CampaignResponse = {
+  id: string
+  name: string
+  status: CampaignStatus
+  startsAt?: string | null
+  endsAt?: string | null
+}
+
+export type LeadAssignmentResponse = {
+  id: string
+  assignedToUserId: string
+  assignedToDisplayName: string
+  assignedByUserId: string
+  assignedByDisplayName: string
+  assignedAt: string
+  endedAt?: string | null
+}
+
+export type LeadActivityResponse = {
+  id: string
+  actorUserId: string
+  actorDisplayName: string
+  type: LeadActivityType
+  summary: string
+  notes?: string | null
+  occurredAt: string
+  nextFollowUpAt?: string | null
+  createdAt: string
+}
+
+export type LeadSummaryResponse = {
+  id: string
+  status: LeadStatus
+  priority: LeadPriority
+  customer: CustomerResponse
+  vehicle: VehicleResponse
+  source: LeadSourceResponse
+  campaign?: CampaignResponse | null
+  activeAssignment?: LeadAssignmentResponse | null
+  receivedAt: string
+  createdAt: string
+  updatedAt: string
+}
+
+export type LeadDetailResponse = LeadSummaryResponse & {
+  inquiryMessage?: string | null
+  activities: LeadActivityResponse[]
+}
+
+export type PagedResponse<T> = {
+  items: T[]
+  page: number
+  limit: number
+  totalItems: number
+  totalPages: number
+  hasMore: boolean
+}
+
+export type DashboardSummaryResponse = {
+  totalLeads: number
+  newLeads: number
+  contactedLeads: number
+  unassignedLeads: number
+  followUpsDue: number
+}
+
+export type AppUserOptionResponse = {
+  id: string
+  displayName: string
+  email: string
+  role: UserRole
+}
+
+export type ReferenceDataResponse = {
+  currentUser: CurrentUserResponse
+  salesUsers: AppUserOptionResponse[]
+  sources: LeadSourceResponse[]
+  campaigns: CampaignResponse[]
+  statuses: EnumOptionResponse[]
+  priorities: EnumOptionResponse[]
+  activityTypes: EnumOptionResponse[]
+}
+
+export type LeadFilters = {
+  status?: LeadStatus
+  sourceCode?: string
+  campaignId?: string
+  assignedUserId?: string
+  q?: string
+  page: number
+  limit: number
+}
+
+export type CreateLeadActivityRequest = {
+  type: LeadActivityType
+  summary: string
+  notes?: string
+  occurredAt?: string
+  nextFollowUpAt?: string
+}
+
+export type CreateLeadRequest = {
+  customer: {
+    firstName: string
+    lastName: string
+    email?: string
+    phone?: string
+  }
+  vehicle: {
+    vin?: string
+    make: string
+    model: string
+    modelYear?: number
+    registrationNumber?: string
+  }
+  sourceCode: string
+  campaignId?: string
+  priority?: LeadPriority
+  inquiryMessage?: string
+  receivedAt?: string
+}

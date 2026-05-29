@@ -1,0 +1,83 @@
+import { FunnelIcon, SearchIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { labelize } from '@/lib/format'
+import type { LeadFilters, LeadStatus, ReferenceDataResponse } from '@/features/leads/types'
+import { OptionSelect } from './OptionSelect'
+
+type LeadFiltersBarProps = {
+  filters: LeadFilters
+  referenceData?: ReferenceDataResponse
+  onChange: (filters: LeadFilters) => void
+}
+
+export function LeadFiltersBar({ filters, referenceData, onChange }: LeadFiltersBarProps) {
+  const update = (patch: Partial<LeadFilters>) => onChange({ ...filters, ...patch, page: 0 })
+  return (
+    <div className="flex flex-col gap-3 border-b p-4">
+      <div className="grid gap-3 md:grid-cols-4 xl:grid-cols-[repeat(4,minmax(130px,1fr))_minmax(220px,1.4fr)_auto]">
+        <OptionSelect
+          label="Status"
+          value={filters.status}
+          options={(referenceData?.statuses ?? []).map((status) => ({
+            value: status.value,
+            label: status.label,
+          }))}
+          onChange={(status) => update({ status: status as LeadStatus | undefined })}
+        />
+        <OptionSelect
+          label="Source"
+          value={filters.sourceCode}
+          options={(referenceData?.sources ?? []).map((source) => ({
+            value: source.code,
+            label: source.name,
+          }))}
+          onChange={(sourceCode) => update({ sourceCode })}
+        />
+        <OptionSelect
+          label="Campaign"
+          value={filters.campaignId}
+          options={(referenceData?.campaigns ?? []).map((campaign) => ({
+            value: campaign.id,
+            label: campaign.name,
+          }))}
+          onChange={(campaignId) => update({ campaignId })}
+        />
+        <OptionSelect
+          label="Assignee"
+          value={filters.assignedUserId}
+          options={(referenceData?.salesUsers ?? []).map((user) => ({
+            value: user.id,
+            label: user.displayName,
+          }))}
+          onChange={(assignedUserId) => update({ assignedUserId })}
+        />
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-muted-foreground">Search</span>
+          <span className="relative">
+            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              className="bg-card pl-9"
+              value={filters.q ?? ''}
+              onChange={(event) => update({ q: event.target.value || undefined })}
+              placeholder="Search leads..."
+            />
+          </span>
+        </label>
+        <div className="flex items-end">
+          <Button
+            className="w-full"
+            variant="outline"
+            onClick={() => onChange({ page: 0, limit: filters.limit })}
+          >
+            <FunnelIcon data-icon="inline-start" />
+            Filters
+          </Button>
+        </div>
+      </div>
+      <div className="text-xs text-muted-foreground">
+        Showing {labelize(filters.status ?? 'all')} leads for the selected persona.
+      </div>
+    </div>
+  )
+}
