@@ -14,7 +14,4 @@ flowchart LR
 
     Admin["Admin"] -->|Reference Data| System
     Admin -->|Lead Operations| System
-
-    Website["Dealership Website"] -->|Website Lead| System
-    Reviewer["Reviewer / API Client"] -->|API Contract| System
 ```
