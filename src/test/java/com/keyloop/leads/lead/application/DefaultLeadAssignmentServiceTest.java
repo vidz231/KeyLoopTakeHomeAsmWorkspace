@@ -1,5 +1,6 @@
 package com.keyloop.leads.lead.application;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -23,7 +24,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class DefaultLeadAssignmentServiceTest {
@@ -65,6 +68,59 @@ class DefaultLeadAssignmentServiceTest {
         verify(leadAssignmentPort).save(any(LeadAssignment.class));
         verify(lead).touchLead();
         verify(leadPort).save(lead);
+    }
+
+    @Test
+    void shouldRejectAssignmentWhenAssigneeIsInactiveOutsideDealershipOrMissing() {
+        UUID dealershipId = UUID.randomUUID();
+        UUID leadId = UUID.randomUUID();
+        UUID assigneeId = UUID.randomUUID();
+        Dealership dealership = mock(Dealership.class);
+        AppUser manager = user(UserRole.MANAGER, dealership, UUID.randomUUID());
+        Lead lead = mock(Lead.class);
+
+        when(dealership.getId()).thenReturn(dealershipId);
+        when(authenticatedUserService.currentUser(any())).thenReturn(manager);
+        when(leadPort.findById(leadId)).thenReturn(Optional.of(lead));
+        when(leadAccessPolicy.canAssignLead(manager, lead)).thenReturn(true);
+        when(appUserPort.findActiveByIdAndDealership(assigneeId, dealershipId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.assignLead(
+            new UsernamePasswordAuthenticationToken(manager.getId().toString(), "local"),
+            leadId,
+            new AssignLeadCommand(assigneeId)
+        ))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("Assignee not found")
+            .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
+            .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void shouldRejectAssignmentWhenAssigneeIsNotSales() {
+        UUID dealershipId = UUID.randomUUID();
+        UUID leadId = UUID.randomUUID();
+        UUID assigneeId = UUID.randomUUID();
+        Dealership dealership = mock(Dealership.class);
+        AppUser manager = user(UserRole.MANAGER, dealership, UUID.randomUUID());
+        AppUser assignee = user(UserRole.MANAGER, dealership, assigneeId);
+        Lead lead = mock(Lead.class);
+
+        when(dealership.getId()).thenReturn(dealershipId);
+        when(authenticatedUserService.currentUser(any())).thenReturn(manager);
+        when(leadPort.findById(leadId)).thenReturn(Optional.of(lead));
+        when(leadAccessPolicy.canAssignLead(manager, lead)).thenReturn(true);
+        when(appUserPort.findActiveByIdAndDealership(assigneeId, dealershipId)).thenReturn(Optional.of(assignee));
+
+        assertThatThrownBy(() -> service.assignLead(
+            new UsernamePasswordAuthenticationToken(manager.getId().toString(), "local"),
+            leadId,
+            new AssignLeadCommand(assigneeId)
+        ))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("Lead can only be assigned to a salesperson")
+            .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
+            .isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     private AppUser user(UserRole role, Dealership dealership, UUID userId) {

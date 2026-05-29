@@ -17,7 +17,11 @@ public final class LogRedactor {
         "apikey",
         "apiKey",
         "email",
-        "phone"
+        "phone",
+        "inquiry",
+        "message",
+        "note",
+        "notes"
     );
 
     private static final Pattern EMAIL_PATTERN = Pattern.compile(

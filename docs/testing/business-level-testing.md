@@ -1,0 +1,116 @@
+# Business-Level Testing Pack
+
+This pack traces the current technical documentation to executable business evidence for Scenario C. The source of truth is:
+
+- `docs/srs/03-functional-requirements.md`
+- `docs/srs/04-use-cases.md`
+- `docs/api/rest-contract.md`
+- `docs/data/rbac.md`
+- `docs/srs/07-non-functional-requirements.md`
+
+## User Stories
+
+### Reviewer Traceability
+
+As a Keyloop reviewer, I want each documented requirement mapped to business and technical evidence so that I can see what was tested and what remains future scope.
+
+Acceptance criteria:
+
+- Given FR-001 through FR-006, when this pack is reviewed, then every functional requirement has a business scenario, REST endpoint, actor, and automated coverage reference.
+- Given NFR-001 through NFR-019, when this pack is reviewed, then security, request correlation, logging redaction, architecture boundaries, Flyway, and build operability have coverage references.
+- Given a documented capability is intentionally future scope, when it appears in the matrix, then the pack marks it as future scope rather than implying it is implemented.
+
+### Lead Lifecycle Acceptance
+
+As a sales team, I want website leads to move through creation, assignment, follow-up, and status update so that the API proves the business flow works end to end.
+
+Acceptance criteria:
+
+- Given the website integration submits a valid lead, when the lead is created, then the response has `NEW` status, source/campaign links, customer and vehicle details, and documented defaults.
+- Given a manager assigns that lead to a salesperson, when the salesperson opens it, then the active assignment is visible and the salesperson can work the lead.
+- Given the salesperson updates status and logs an activity, when lead detail is fetched, then status and timeline evidence match the REST contract.
+
+### RBAC And Error Acceptance
+
+As a dealership operator, I want users to see and mutate only permitted leads so that tenant boundaries and role responsibilities are enforced.
+
+Acceptance criteria:
+
+- Given a salesperson calls the inbox, when they have assigned leads, then only their assigned dealership-visible leads are returned.
+- Given a manager calls the inbox, when dealership leads exist, then all dealership leads are returned.
+- Given an invalid request body, invalid enum, invalid query value, forbidden access, or invalid assignment target, when the API rejects it, then the response includes `requestId`.
+
+## Traceability Matrix
+
+| Requirement | Business scenario | Actor | Endpoint or component | Automated evidence |
+|---|---|---|---|---|
+| FR-001 Lead Inbox | Assigned salesperson and dealership manager inbox visibility; filtered inbox contract | Sales, Manager | `GET /api/v1/leads` | `givenAssignedLeadWhenSalespersonRequestsInboxThenLeadIsReturned`, `givenDealershipLeadWhenManagerRequestsInboxThenAllDealershipLeadsAreReturned`, `givenInboxFiltersWhenAppliedThenPagedResponseMatchesRestContract`, `shouldReturnAssignedLeadsWhenSalespersonRequestsInbox`, `shouldReturnDealershipLeadsWhenManagerRequestsInbox` |
+| FR-002 Lead Detail And Activity Timeline | Authorized detail includes aggregate and chronological activities; cross-dealership denial includes `requestId` | Sales, Manager | `GET /api/v1/leads/{leadId}` | `givenLeadWithActivitiesWhenDetailsRequestedThenActivitiesAreChronological`, `givenUnauthorizedUserWhenAccessingOtherDealershipLeadThenForbiddenReturnedWithRequestId`, `shouldOrderActivitiesChronologicallyWhenLeadDetailsRequested`, `shouldRejectLeadAccessWhenUserOutsideDealership` |
+| FR-003 Follow-Up Activity Logging | Valid activity persists and appears in detail; invalid activity returns `400` with `requestId` | Sales, Manager, Admin | `POST /api/v1/leads/{leadId}/activities` | `givenValidActivityWhenPostedThenActivityIsPersistedAndVisibleInDetails`, `givenInvalidActivityWhenPostedThenBadRequestReturnedWithRequestId`, `givenInvalidRequestsWhenValidationRunsThenBadRequestContainsRequestId`, `shouldPersistActivityAndTouchLeadWhenValidActivityLogged` |
+| FR-004 Lead Assignment And Reassignment | Manager reassigns lead; salesperson assignment attempt denied; invalid target rejected | Manager, Admin, Sales | `PATCH /api/v1/leads/{leadId}/assignment` | `givenManagerAssignsLeadWhenLeadAlreadyAssignedThenPreviousAssignmentIsClosedAndNewAssignmentIsActive`, `givenSalespersonAttemptsAssignmentWhenAuthorizationRunsThenForbiddenReturned`, `givenInvalidAssignmentTargetWhenManagerAssignsLeadThenBadRequestReturnedWithRequestId`, `shouldCreateAssignmentHistoryWhenManagerAssignsLead`, `shouldRejectAssignmentWhenAssigneeIsInactiveOutsideDealershipOrMissing`, `shouldRejectAssignmentWhenAssigneeIsNotSales` |
+| FR-005 Website Lead Creation | Website lead creates CRM aggregate, reuses matching customer, and applies defaults | Website Integration, Manager, Admin | `POST /api/v1/leads` | `givenIncomingWebsiteLeadWhenCreatedThenCustomerVehicleCampaignSourceAreLinked`, `givenBusinessLeadLifecycleWhenWebsiteLeadIsCreatedAssignedWorkedAndStatusUpdatedThenResponsesMatchTechnicalDocs`, `shouldReuseExistingCustomerWhenEmailMatchesWithinDealership`, `shouldDefaultPriorityAndReceivedAtWhenCreateLeadOmitsOptionalValues`, `shouldRejectLeadCreationWhenCallerCannotCreateWebsiteLead`, `shouldRejectCrossDealershipCampaignWhenCreatingLead` |
+| FR-006 Lead Status Update | Assigned salesperson updates lead status; invalid status shape returns `400` with `requestId` | Sales, Manager, Admin | `PATCH /api/v1/leads/{leadId}/status` | `givenBusinessLeadLifecycleWhenWebsiteLeadIsCreatedAssignedWorkedAndStatusUpdatedThenResponsesMatchTechnicalDocs`, `givenInvalidRequestsWhenValidationRunsThenBadRequestContainsRequestId` |
+| RBAC | Role permissions match dealership and assignment rules | Website Integration, Sales, Manager, Admin | Lead access policy | `DefaultLeadAccessPolicyTest`, lead API authorization scenarios |
+| Request correlation | Provided request IDs are echoed; missing IDs are generated; error bodies carry `requestId` | All callers | `RequestLoggingFilter`, `GlobalExceptionHandler` | `givenRequestIdHeaderWhenCallingApiThenResponseEchoesRequestId`, `givenRequestWithoutRequestIdWhenCallingApiThenGeneratedRequestIdIsEchoed`, error-path integration tests |
+| Logging redaction | Request logging does not expose tokens, email, phone, messages, or notes in query strings | Operators | `LogRedactor` | `shouldRedactSensitiveQueryValuesWhenRequestLogged`, `shouldRedactBearerTokenEmailPhoneAndNotesWhenRequestLogged` |
+| Maintainability | Controllers depend on service interfaces; services depend on ports; application layer avoids API/infrastructure imports | Engineers | Package boundaries | `PackageBoundaryTest` |
+| Data integrity and operability | Flyway schema validates, one active assignment is enforced, tests and jar build run locally | Engineers, Reviewers | Flyway, Testcontainers, Gradle | `./gradlew test`, `./gradlew bootJar` |
+| Admin reference data | Admin management is documented as future operational scope, not a v1 REST endpoint | Admin | Flyway seed data, future API | Documented future scope only |
+
+## Manual Acceptance Walkthrough
+
+Run with the local profile after PostgreSQL starts:
+
+```bash
+./gradlew startTestEnvironment
+SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
+```
+
+1. Website lead creation
+   - Given `Website Integration` uses `Authorization: Bearer user:20000000-0000-0000-0000-000000000006`, when it posts a valid `POST /api/v1/leads` request, then the response contains a `NEW` lead with customer, vehicle, source, optional campaign, `NORMAL` default priority when omitted, and an echoed or generated `X-Request-Id`.
+
+2. Manager assignment
+   - Given `Mia Manager` uses `Authorization: Bearer user:20000000-0000-0000-0000-000000000003`, when she patches `/api/v1/leads/{leadId}/assignment` with Bob's salesperson ID, then the returned active assignment belongs to Bob and has no `endedAt`.
+
+3. Sales follow-up
+   - Given Bob uses `Authorization: Bearer user:20000000-0000-0000-0000-000000000002`, when he fetches detail, updates status to `CONTACTED`, and posts an `EMAIL` activity, then detail shows Bob's active assignment, updated status, and the new activity in the timeline.
+
+4. RBAC and validation failures
+   - Given Eve from another dealership requests a North dealership lead, when she calls lead detail, then the response is `403` and includes `requestId`.
+   - Given a salesperson attempts assignment or a manager assigns to a non-sales user, when the API handles the request, then the response is `403` or `400` respectively with `requestId`.
+   - Given invalid JSON enum values or invalid query enum values are submitted, when the API rejects them, then it returns the documented `ApiError` shape with `requestId`.
+
+Stop local infrastructure after the walkthrough:
+
+```bash
+./gradlew stopTestEnvironment
+```
+
+## Backend Logic Change Diagram
+
+```mermaid
+flowchart TD
+    PreviousErrors["Modified: invalid JSON or query enum could use Spring default error body instead of documented ApiError"]:::modified
+    PreviousRedaction["Modified: query redaction covered tokens, email, and phone, but not note/message key names"]:::modified
+    Removed["Removed logic: none"]:::removed
+    ErrorHandlers["Added: explicit ApiError handlers for invalid request body and type mismatch"]:::added
+    RedactionKeys["Added: inquiry, message, note, and notes key redaction"]:::added
+    BusinessTests["Added: business lifecycle, filters, RBAC, request-id, defaults, and assignment tests"]:::added
+
+    PreviousErrors --> ErrorHandlers --> BusinessTests
+    PreviousRedaction --> RedactionKeys --> BusinessTests
+    Removed -. no-op .-> BusinessTests
+
+    classDef removed fill:#ffd6d6,stroke:#b42318,color:#7a271a
+    classDef added fill:#dff7df,stroke:#027a48,color:#054f31
+    classDef modified fill:#fff3cd,stroke:#b54708,color:#7a2e0e
+```
+
+## Evidence Commands
+
+```bash
+./gradlew test
+./gradlew bootJar
+```
+
+The implementation branch should be `feature/business-level-testing` and target `main`.

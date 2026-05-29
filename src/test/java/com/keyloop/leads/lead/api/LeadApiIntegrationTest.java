@@ -3,6 +3,7 @@ package com.keyloop.leads.lead.api;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -11,12 +12,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.keyloop.leads.testsupport.BaseIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 class LeadApiIntegrationTest extends BaseIntegrationTest {
 
@@ -191,6 +194,171 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
                     """))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.requestId").value("invalid-activity-test"));
+    }
+
+    @Test
+    void givenBusinessLeadLifecycleWhenWebsiteLeadIsCreatedAssignedWorkedAndStatusUpdatedThenResponsesMatchTechnicalDocs()
+        throws Exception {
+        MvcResult createResult = mockMvc.perform(post("/api/v1/leads")
+                .header(HttpHeaders.AUTHORIZATION, bearer(WEBSITE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "customer": {
+                        "firstName": "Business",
+                        "lastName": "Lifecycle",
+                        "email": "business.lifecycle@example.com",
+                        "phone": "+447700900001"
+                      },
+                      "vehicle": {
+                        "vin": "BUS00000000000001",
+                        "make": "BMW",
+                        "model": "i5",
+                        "modelYear": 2026,
+                        "registrationNumber": "KL26 BUS"
+                      },
+                      "sourceCode": "WEB",
+                      "campaignId": "%s",
+                      "inquiryMessage": "Interested in a business acceptance test drive."
+                    }
+                    """.formatted(CAMPAIGN)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("NEW"))
+            .andExpect(jsonPath("$.data.priority").value("NORMAL"))
+            .andExpect(jsonPath("$.data.customer.email").value("business.lifecycle@example.com"))
+            .andExpect(jsonPath("$.data.vehicle.vin").value("BUS00000000000001"))
+            .andExpect(jsonPath("$.data.source.code").value("WEB"))
+            .andExpect(jsonPath("$.data.campaign.id").value(CAMPAIGN))
+            .andReturn();
+        String leadId = JsonPath.read(createResult.getResponse().getContentAsString(), "$.data.id");
+
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/assignment", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "assignedToUserId": "%s"
+                    }
+                    """.formatted(BOB)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.assignedToUserId").value(BOB))
+            .andExpect(jsonPath("$.data.endedAt").doesNotExist());
+
+        mockMvc.perform(get("/api/v1/leads/{leadId}", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(BOB)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.activeAssignment.assignedToUserId").value(BOB));
+
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/status", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(BOB))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "status": "CONTACTED"
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("CONTACTED"));
+
+        mockMvc.perform(post("/api/v1/leads/{leadId}/activities", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(BOB))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "type": "EMAIL",
+                      "summary": "Sent business acceptance follow-up",
+                      "notes": "Customer confirmed preferred contact time.",
+                      "occurredAt": "2026-05-29T10:00:00Z",
+                      "nextFollowUpAt": "2026-05-30T10:00:00Z"
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.actorUserId").value(BOB))
+            .andExpect(jsonPath("$.data.summary").value("Sent business acceptance follow-up"));
+
+        mockMvc.perform(get("/api/v1/leads/{leadId}", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(BOB)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("CONTACTED"))
+            .andExpect(jsonPath("$.data.activities[*].summary", hasItem("Sent business acceptance follow-up")));
+    }
+
+    @Test
+    void givenInboxFiltersWhenAppliedThenPagedResponseMatchesRestContract() throws Exception {
+        mockMvc.perform(get("/api/v1/leads")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .param("status", "NEW")
+                .param("sourceCode", "web")
+                .param("campaignId", CAMPAIGN)
+                .param("assignedUserId", ALICE)
+                .param("q", "sam")
+                .param("page", "0")
+                .param("limit", "10"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.page").value(0))
+            .andExpect(jsonPath("$.data.limit").value(10))
+            .andExpect(jsonPath("$.data.totalItems").value(1))
+            .andExpect(jsonPath("$.data.hasMore").value(false))
+            .andExpect(jsonPath("$.data.items[*].id", contains(LEAD_ASSIGNED_TO_ALICE)))
+            .andExpect(jsonPath("$.data.items[0].source.code").value("WEB"))
+            .andExpect(jsonPath("$.data.items[0].activeAssignment.assignedToUserId").value(ALICE));
+    }
+
+    @Test
+    void givenInvalidRequestsWhenValidationRunsThenBadRequestContainsRequestId() throws Exception {
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                .header("X-Request-Id", "missing-status-test")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.status").value(400))
+            .andExpect(jsonPath("$.requestId").value("missing-status-test"));
+
+        mockMvc.perform(post("/api/v1/leads/{leadId}/activities", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                .header("X-Request-Id", "invalid-activity-type-test")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "type": "FAX",
+                      "summary": "Unsupported activity type"
+                    }
+                    """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.status").value(400))
+            .andExpect(jsonPath("$.requestId").value("invalid-activity-type-test"));
+
+        mockMvc.perform(get("/api/v1/leads")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .header("X-Request-Id", "invalid-query-status-test")
+                .param("status", "ARCHIVED"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.status").value(400))
+            .andExpect(jsonPath("$.requestId").value("invalid-query-status-test"));
+    }
+
+    @Test
+    void givenRequestWithoutRequestIdWhenCallingApiThenGeneratedRequestIdIsEchoed() throws Exception {
+        mockMvc.perform(get("/api/v1/leads")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(header().string("X-Request-Id", matchesPattern("[0-9a-fA-F-]{36}")));
+    }
+
+    @Test
+    void givenInvalidAssignmentTargetWhenManagerAssignsLeadThenBadRequestReturnedWithRequestId() throws Exception {
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/assignment", LEAD_UNASSIGNED)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .header("X-Request-Id", "invalid-assignment-target-test")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "assignedToUserId": "%s"
+                    }
+                    """.formatted(MIA_MANAGER)))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.requestId").value("invalid-assignment-target-test"));
     }
 
     private String bearer(String userId) {

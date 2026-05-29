@@ -1,6 +1,7 @@
 package com.keyloop.leads.lead.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -38,7 +39,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class DefaultLeadServiceTest {
@@ -126,6 +129,81 @@ class DefaultLeadServiceTest {
 
         verify(leadPort).save(leadCaptor.capture());
         assertThat(leadCaptor.getValue().getCustomer()).isSameAs(existingCustomer);
+    }
+
+    @Test
+    void shouldDefaultPriorityAndReceivedAtWhenCreateLeadOmitsOptionalValues() {
+        AppUser website = user(UserRole.WEBSITE_INTEGRATION);
+        Customer customer = mock(Customer.class);
+        Vehicle vehicle = mock(Vehicle.class);
+        LeadSource source = mock(LeadSource.class);
+        ArgumentCaptor<Lead> leadCaptor = ArgumentCaptor.forClass(Lead.class);
+        when(authenticatedUserService.currentUser(any())).thenReturn(website);
+        when(leadAccessPolicy.canCreateLead(website)).thenReturn(true);
+        when(leadSourcePort.findActiveByCode("WEB")).thenReturn(Optional.of(source));
+        when(customerPort.save(any(Customer.class))).thenReturn(customer);
+        when(vehiclePort.save(any(Vehicle.class))).thenReturn(vehicle);
+        when(leadPort.save(any(Lead.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.createLead(authentication(website), new CreateLeadCommand(
+            new CustomerCommand("Morgan", "Chen", null, "+445555555555"),
+            new VehicleCommand(null, "Mercedes-Benz", "EQA", 2025, null),
+            "web",
+            null,
+            null,
+            "Interested in an EV test drive.",
+            null
+        ));
+
+        verify(leadPort).save(leadCaptor.capture());
+        Lead savedLead = leadCaptor.getValue();
+        assertThat(savedLead.getPriority()).isEqualTo(LeadPriority.NORMAL);
+        assertThat(savedLead.getReceivedAt()).isNotNull();
+    }
+
+    @Test
+    void shouldRejectLeadCreationWhenCallerCannotCreateWebsiteLead() {
+        AppUser salesperson = user(UserRole.SALES);
+        when(authenticatedUserService.currentUser(any())).thenReturn(salesperson);
+        when(leadAccessPolicy.canCreateLead(salesperson)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.createLead(authentication(salesperson), new CreateLeadCommand(
+            new CustomerCommand("Sam", "Taylor", "sam@example.com", "+441111111111"),
+            new VehicleCommand(null, "BMW", "i4", 2025, null),
+            "WEB",
+            null,
+            LeadPriority.HIGH,
+            "Interested in a test drive.",
+            Instant.parse("2026-05-29T09:00:00Z")
+        )))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
+            .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void shouldRejectCrossDealershipCampaignWhenCreatingLead() {
+        UUID campaignId = UUID.randomUUID();
+        AppUser website = user(UserRole.WEBSITE_INTEGRATION);
+        LeadSource source = mock(LeadSource.class);
+        when(authenticatedUserService.currentUser(any())).thenReturn(website);
+        when(leadAccessPolicy.canCreateLead(website)).thenReturn(true);
+        when(leadSourcePort.findActiveByCode("WEB")).thenReturn(Optional.of(source));
+        when(campaignPort.findByIdAndDealership(campaignId, website.getDealership().getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.createLead(authentication(website), new CreateLeadCommand(
+            new CustomerCommand("Sam", "Taylor", "sam@example.com", "+441111111111"),
+            new VehicleCommand(null, "BMW", "i4", 2025, null),
+            "WEB",
+            campaignId,
+            LeadPriority.HIGH,
+            "Interested in a test drive.",
+            Instant.parse("2026-05-29T09:00:00Z")
+        )))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("Unknown campaign")
+            .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
+            .isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     private AppUser user(UserRole role) {
