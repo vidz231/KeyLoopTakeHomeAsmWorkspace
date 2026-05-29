@@ -2,14 +2,14 @@
 
 ## Purpose
 
-This document defines the requirements for **Scenario C: The Sales Lead Management Tool** from the Keyloop technical assessment. The implemented system is a backend-first Spring Boot service with PostgreSQL persistence, Flyway migrations, RBAC, request tracing, and tests for the core lead-management flows.
+This document defines the requirements for **Scenario C: The Sales Lead Management Tool** from the Keyloop technical assessment. The implemented system is a full-stack workspace with a Spring Boot API, PostgreSQL persistence, Flyway migrations, RBAC, request tracing, and a React + Vite dashboard for the core lead-management flows.
 
 ## Intended Audience
 
 - Keyloop reviewers evaluating system design, implementation scope, and engineering process.
 - Backend engineers extending the lead-management API.
-- Frontend engineers building the documented ReactJS lead UI/demo client.
-- Operators or reviewers running the API locally with Docker Compose and cURL.
+- Frontend engineers extending the React + Vite lead dashboard.
+- Operators or reviewers running the full-stack app locally with Docker Compose, Vite, cURL, or OpenAPI.
 
 ## Product Scope
 
@@ -19,9 +19,10 @@ The system supports:
 - Lead detail view with customer, vehicle, campaign/source attribution, assignment, and chronological activity history.
 - Follow-up activity logging.
 - Manager-only lead assignment/reassignment.
+- React dashboard for persona-based lead inbox, lead detail, status, assignment, activity, and summary workflows.
 - Full CRM-oriented data model with dealerships, users, customers, vehicles, campaigns, sources, leads, assignments, and activities.
 
-The ReactJS client is documented as the intended UI/demo surface. The fully implemented service layer is the Spring Boot API.
+The Spring Boot API and React dashboard are both implemented in this workspace. cURL and OpenAPI remain useful for API-level verification.
 
 ## References
 

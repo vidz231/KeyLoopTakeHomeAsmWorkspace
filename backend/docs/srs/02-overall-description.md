@@ -4,7 +4,7 @@
 
 The Sales Lead Management Tool is a dealership-scoped CRM service. It accepts leads from a website integration, exposes lead work queues to salespeople and managers, records follow-up activity, and maintains assignment history.
 
-The backend owns authorization, persistence, validation, and audit-friendly timeline behavior. A ReactJS client or cURL test harness can consume the REST API.
+The backend owns authorization, persistence, validation, and audit-friendly timeline behavior. The implemented React + Vite dashboard consumes the REST API for persona-based lead workflows, while cURL and OpenAPI support API verification.
 
 ## Actors
 
@@ -20,6 +20,7 @@ The backend owns authorization, persistence, validation, and audit-friendly time
 - Java 21 + Spring Boot 3.5.x.
 - PostgreSQL with Flyway-managed schema migrations.
 - Local development uses Docker Compose for PostgreSQL.
+- The frontend runs with Vite on `http://localhost:5173` and proxies `/api` to the backend.
 - Local auth uses bearer tokens in the shape `Authorization: Bearer user:<uuid>`.
 - OpenAPI is available outside production through Springdoc.
 
@@ -33,7 +34,7 @@ The backend owns authorization, persistence, validation, and audit-friendly time
 | Spring Data JPA | Fast implementation with explicit repositories and transaction boundaries. |
 | Spring Security | RBAC, local dev bearer support, and a clean future JWT resource-server path. |
 | MapStruct | Compile-time mapper generation for application response mapping behind the `LeadResponseMapper` interface. |
-| ReactJS | Chosen client technology for the designed UI/demo surface; backend remains the fully implemented service layer. |
+| React + Vite | Implemented dashboard client with shadcn/ui components, TanStack Query, service wrappers, and local proxy support. |
 | Docker Compose | Local PostgreSQL and repeatable reviewer setup. |
 | Docker multi-stage image | Builds a jar in one stage and runs it as a non-root user with a healthcheck. |
 | Springdoc OpenAPI | Reviewer-friendly API contract exploration outside production. |

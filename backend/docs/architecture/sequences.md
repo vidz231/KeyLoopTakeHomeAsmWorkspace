@@ -5,7 +5,7 @@
 ```mermaid
 sequenceDiagram
     actor User as Salesperson or Manager
-    participant UI as ReactJS client
+    participant UI as React dashboard
     participant API as Spring Boot API
     participant Auth as Security + RBAC
     participant Service as LeadService

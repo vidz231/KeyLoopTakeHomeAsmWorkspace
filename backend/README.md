@@ -42,7 +42,7 @@ Application services do not import API or infrastructure classes. That rule is c
 | Spring Data JPA | Fast repository implementation with transaction boundaries and testable service interfaces. |
 | Spring Security | Local bearer authentication and service-level RBAC checks. |
 | MapStruct | Compile-time mapper generation for application response mapping without hand-written boilerplate. |
-| ReactJS | Intended UI/demo client technology while the backend remains the fully implemented service layer. |
+| React + Vite | Implemented dashboard client in `../frontend`, using shadcn/ui components and service-based API access. |
 | Docker Compose | Repeatable local PostgreSQL setup. |
 | Springdoc OpenAPI | Reviewer-friendly API exploration outside production. |
 
@@ -128,7 +128,7 @@ I used GenAI as a planning and implementation collaborator, not as an unchecked 
 1. Read the assessment and selected Scenario C because it offers the best 7-day balance of business value, technical depth, and implementation risk.
 2. Directed the AI to produce a documentation-first plan with explicit user stories, Given/When/Then acceptance criteria, Mermaid diagrams, ERD, RBAC table, API contract, and test names.
 3. Used the reference Spring backend to align infrastructure, Docker, Flyway, logging, request IDs, and package boundaries.
-4. Verified the generated implementation through unit tests, MockMvc integration tests, Flyway-backed PostgreSQL schema checks, and build commands.
+4. Verified the generated implementation through backend unit/integration tests, frontend unit/e2e tests, Flyway-backed PostgreSQL schema checks, and build commands.
 5. Refined the implementation to keep controllers thin, business logic in service interfaces, and infrastructure behind repositories.
 
 Quality ownership remained with the engineer: every AI-generated design decision was checked against the challenge requirements, the repository conventions, and executable tests.
@@ -137,6 +137,6 @@ Quality ownership remained with the engineer: every AI-generated design decision
 
 1. Introduce the chosen Scenario C and why it was selected.
 2. Walk through the context, architecture, sequence, and ERD diagrams.
-3. Show the API running locally with cURL or Swagger.
-4. Demonstrate lead inbox, lead detail, activity logging, and manager assignment.
+3. Show the full-stack app running locally with the Spring API and React dashboard.
+4. Demonstrate lead inbox, lead detail, activity logging, manager assignment, and dashboard support data.
 5. Explain the AI collaboration and verification strategy.

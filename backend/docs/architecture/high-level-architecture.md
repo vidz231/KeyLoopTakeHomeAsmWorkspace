@@ -2,7 +2,8 @@
 
 ```mermaid
 flowchart TB
-    Client["ReactJS client or cURL test harness"] --> Security["Spring Security + RequestLoggingFilter"]
+    Client["React + Vite dashboard"] --> Security["Spring Security + RequestLoggingFilter"]
+    ApiTools["cURL / OpenAPI verification"] --> Security
     Security --> Controller["lead/api controllers"]
     Controller --> Service["lead/application use-case interfaces"]
     Service --> Ports["lead/application port interfaces"]
@@ -18,7 +19,8 @@ flowchart TB
 
 | Component | Role |
 |---|---|
-| ReactJS client or cURL harness | Demonstrates the lead inbox, lead detail, activity logging, and manager assignment flows. |
+| React + Vite dashboard | Implements the persona selector, lead inbox, lead detail, activity logging, status updates, assignment, and summary flows. |
+| cURL / OpenAPI verification | Exercises REST contracts directly outside the dashboard when reviewing or debugging API behavior. |
 | Spring Security | Parses local bearer tokens and requires authentication for lead APIs. |
 | RequestLoggingFilter | Generates or accepts `X-Request-Id`, stores it in MDC as `traceId`, logs request start/end, and echoes the header. |
 | Lead controllers | Thin HTTP adapters for validation, routing, response envelopes, and mapping HTTP DTOs to application commands. |

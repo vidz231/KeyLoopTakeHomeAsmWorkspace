@@ -36,6 +36,8 @@ cd backend && ./gradlew test && docker build .
 cd frontend && npm test -- --run && npm run build && npm run e2e
 ```
 
+GitHub Actions runs the same backend Gradle/Docker checks and frontend npm unit, build, and Playwright checks for pull requests to `main`.
+
 ## Demo Personas
 
 Local authentication uses `Authorization: Bearer user:<uuid>`.
@@ -48,4 +50,4 @@ Local authentication uses `Authorization: Bearer user:<uuid>`.
 | Andy Admin | `20000000-0000-0000-0000-000000000004` | `ADMIN` |
 | Website Integration | `20000000-0000-0000-0000-000000000006` | `WEBSITE_INTEGRATION` |
 
-Backend-specific architecture and API documentation remains under `backend/docs`.
+Backend-specific architecture and API documentation remain under `backend/docs`.
