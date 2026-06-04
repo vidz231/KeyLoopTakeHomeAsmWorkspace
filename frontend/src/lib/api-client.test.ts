@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest, clearCsrfToken } from './api-client'
+import { initializeDatadogRum } from './datadog-rum'
 
 describe('apiRequest', () => {
   afterEach(() => {
@@ -28,6 +29,32 @@ describe('apiRequest', () => {
     expect(String(request[0])).toContain('/api/v1/leads?page=0&limit=10')
     expect(request[1]?.credentials).toBe('include')
     expect(headers.get('Authorization')).toBeNull()
+    expect(headers.get('X-Request-Id')).toBeTruthy()
+  })
+
+  it('shouldKeepRequestIdHeaderWhenDatadogRumIsEnabled', async () => {
+    initializeDatadogRum({
+      VITE_DATADOG_APPLICATION_ID: 'rum-app-id',
+      VITE_DATADOG_CLIENT_TOKEN: 'rum-client-token',
+    }, {
+      init: vi.fn(),
+      startSessionReplayRecording: vi.fn(),
+    }, window.location.origin)
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      void input
+      void init
+      return Response.json({
+      data: { ok: true },
+      message: 'OK',
+      statusCode: 200,
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await apiRequest('/api/v1/leads')
+
+    const request = fetchMock.mock.calls[0]!
+    const headers = request[1]?.headers as Headers
     expect(headers.get('X-Request-Id')).toBeTruthy()
   })
 

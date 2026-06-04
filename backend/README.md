@@ -1,6 +1,6 @@
 # Keyloop Scenario C - Sales Lead Management Tool
 
-This folder implements **Scenario C: The Sales Lead Management Tool** from the Keyloop technical assessment. The backend is a Spring Boot API with PostgreSQL persistence, Flyway migrations, RBAC, request tracing, and tests for the core lead-management flows. The workspace root also includes a React + Vite dashboard client in `../frontend`.
+This folder implements **Scenario C: The Sales Lead Management Tool** from the Keyloop technical assessment. The backend is a Spring Boot API with PostgreSQL persistence, Flyway migrations, RBAC, request tracing, Datadog-ready observability, and tests for the core lead-management flows. The workspace root also includes a React + Vite dashboard client in `../frontend`.
 
 ## What It Builds
 
@@ -44,6 +44,7 @@ Application services do not import API or infrastructure classes. That rule is c
 | MapStruct | Compile-time mapper generation for application response mapping without hand-written boilerplate. |
 | React + Vite | Implemented dashboard client in `../frontend`, using shadcn/ui components and service-based API access. |
 | Docker Compose | Repeatable local PostgreSQL setup. |
+| Datadog | Optional full-stack observability through Browser RUM, Java APM, JSON logs, and unified service tags loaded from the workspace root `.env`. |
 | Springdoc OpenAPI | Reviewer-friendly API exploration outside production. |
 
 ## Build, Run, And Test
@@ -58,6 +59,13 @@ Run the backend:
 
 ```bash
 SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
+```
+
+Run PostgreSQL and the Datadog Agent from the shared workspace `.env`:
+
+```bash
+docker compose --profile observability up -d
+DD_AGENT_HOST=localhost SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 ```
 
 Run tests:

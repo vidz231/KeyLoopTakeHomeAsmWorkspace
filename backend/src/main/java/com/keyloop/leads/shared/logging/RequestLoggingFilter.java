@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -38,42 +39,53 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
 
         long startedAt = System.currentTimeMillis();
         MDC.put(TraceIdConstants.TRACE_ID_MDC_KEY, requestId);
+        MDC.put(TraceIdConstants.REQUEST_ID_MDC_KEY, requestId);
         response.setHeader(TraceIdConstants.TRACE_ID_HEADER, requestId);
         try {
-            log.info(
-                "wide_event phase=start timestamp={} method={} path={} query={} request_id={} service={} env={}",
-                Instant.now(),
-                request.getMethod(),
-                request.getRequestURI(),
-                LogRedactor.sanitizeQuery(request.getQueryString()),
-                requestId,
-                serviceName(),
-                activeEnvironment()
-            );
+            requestEventLogger(request, requestId, "start")
+                .log("wide_event");
             filterChain.doFilter(request, response);
         } finally {
             long durationMs = System.currentTimeMillis() - startedAt;
-            log.info(
-                "wide_event phase=end timestamp={} method={} path={} query={} status_code={} duration_ms={} request_id={} service={} env={}",
-                Instant.now(),
-                request.getMethod(),
-                request.getRequestURI(),
-                LogRedactor.sanitizeQuery(request.getQueryString()),
-                response.getStatus(),
-                durationMs,
-                requestId,
-                serviceName(),
-                activeEnvironment()
-            );
+            requestEventLogger(request, requestId, "end")
+                .addKeyValue("status_code", response.getStatus())
+                .addKeyValue("duration_ms", durationMs)
+                .log("wide_event");
+            MDC.remove(TraceIdConstants.REQUEST_ID_MDC_KEY);
             MDC.remove(TraceIdConstants.TRACE_ID_MDC_KEY);
         }
     }
 
+    private LoggingEventBuilder requestEventLogger(HttpServletRequest request, String requestId, String phase) {
+        return log.atInfo()
+            .addKeyValue("event", "wide_event")
+            .addKeyValue("phase", phase)
+            .addKeyValue("timestamp", Instant.now())
+            .addKeyValue("method", request.getMethod())
+            .addKeyValue("path", request.getRequestURI())
+            .addKeyValue("query", LogRedactor.sanitizeQuery(request.getQueryString()))
+            .addKeyValue("service", serviceName())
+            .addKeyValue("env", activeEnvironment())
+            .addKeyValue("version", serviceVersion());
+    }
+
     private String serviceName() {
-        return environment.getProperty("spring.application.name", "keyloop-lead-management");
+        return environment.getProperty(
+            "DD_SERVICE",
+            environment.getProperty("spring.application.name", "keyloop-lead-management-api")
+        );
     }
 
     private String activeEnvironment() {
-        return String.join(",", environment.getActiveProfiles());
+        String datadogEnvironment = environment.getProperty("DD_ENV");
+        if (datadogEnvironment != null && !datadogEnvironment.isBlank()) {
+            return datadogEnvironment;
+        }
+        String activeProfiles = String.join(",", environment.getActiveProfiles());
+        return activeProfiles.isBlank() ? "local" : activeProfiles;
+    }
+
+    private String serviceVersion() {
+        return environment.getProperty("DD_VERSION", "0.0.1-snapshot");
     }
 }

@@ -26,4 +26,6 @@ The API persists CRM data to PostgreSQL. Schema creation and seed data are manag
 
 ## Observability Interface
 
-Requests accept or generate `X-Request-Id`, store it in MDC as `traceId`, and echo it in responses. Error payloads include `requestId` for correlation.
+Requests accept or generate `X-Request-Id`, store it in MDC as `traceId` and `request_id`, and echo it in responses. Error payloads include `requestId` for correlation.
+
+Datadog observability is optional and configured from the workspace root `.env`. The backend accepts Datadog RUM trace headers on CORS preflight requests, the Docker Compose Datadog Agent reads `DD_API_KEY` from the root `.env`, and the React dashboard reads only browser-safe `VITE_DATADOG_*` values.
