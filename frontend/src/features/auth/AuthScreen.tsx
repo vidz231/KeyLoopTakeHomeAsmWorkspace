@@ -32,14 +32,7 @@ export function AuthScreen({ onLogin }: AuthScreenProps) {
 
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col bg-[#061d2f] px-6 py-7 text-white lg:flex">
-        <div className="flex items-center gap-3">
-          <div className="text-3xl font-semibold leading-none text-[#33c7bd]">K</div>
-          <div className="text-base font-semibold">Keyloop Leads</div>
-        </div>
-      </aside>
-
-      <section className="grid min-h-screen place-items-center px-4 py-8 lg:pl-56">
+      <section className="grid min-h-screen place-items-center px-4 py-8">
         <div className="w-full max-w-md overflow-hidden rounded-lg border bg-card shadow-sm">
           <section className="flex flex-col gap-8 p-6 sm:p-8">
             <div className="flex items-center gap-4 text-[#061d2f]">

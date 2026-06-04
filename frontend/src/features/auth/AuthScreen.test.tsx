@@ -18,6 +18,15 @@ describe('AuthScreen', () => {
     expect(screen.queryByText('Website integration users remain API-only and cannot sign in here.')).not.toBeInTheDocument()
   })
 
+  it('shouldNotRenderSidebarWhenLoginPageIsRendered', () => {
+    const onLogin = vi.fn().mockResolvedValue(undefined)
+
+    const { container } = render(<AuthScreen onLogin={onLogin} />)
+
+    expect(container.querySelector('main > aside')).not.toBeInTheDocument()
+    expect(screen.getByText('Keyloop')).toBeInTheDocument()
+  })
+
   it('shouldCallLoginWhenCredentialsAreSubmitted', async () => {
     const onLogin = vi.fn().mockResolvedValue(undefined)
 
