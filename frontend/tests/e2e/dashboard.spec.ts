@@ -46,6 +46,7 @@ test('givenUnauthenticatedUserWhenLoginPageLoadsThenRegisterSectionIsNotShown', 
   await page.goto('/')
 
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await expect(page.locator('main > aside')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Create account' })).toHaveCount(0)
   await expect(page.getByText('Admins add Sales and Manager accounts after sign in.')).toHaveCount(0)
   await expect(page.getByText('Created by admin')).toHaveCount(0)
