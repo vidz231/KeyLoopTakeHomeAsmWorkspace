@@ -28,6 +28,21 @@ public class JpaAppUserAdapter implements AppUserPort {
     }
 
     @Override
+    public Optional<AppUser> findActiveByEmail(String email) {
+        return repository.findByEmailIgnoreCaseAndActiveTrue(email);
+    }
+
+    @Override
+    public boolean existsByEmail(String email) {
+        return repository.existsByEmailIgnoreCase(email);
+    }
+
+    @Override
+    public AppUser save(AppUser user) {
+        return repository.save(user);
+    }
+
+    @Override
     public List<AppUser> findActiveSalesByDealership(UUID dealershipId) {
         return repository.findByDealershipIdAndRoleAndActiveTrueOrderByDisplayNameAsc(dealershipId, UserRole.SALES);
     }

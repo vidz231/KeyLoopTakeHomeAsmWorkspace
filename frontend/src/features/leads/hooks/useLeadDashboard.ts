@@ -21,52 +21,51 @@ import type {
 } from '@/features/leads/types'
 
 export function useLeadDashboard(
-  tokenUserId: string,
   filters: LeadFilters,
 ) {
   const currentUser = useQuery({
-    queryKey: ['current-user', tokenUserId],
-    queryFn: () => fetchCurrentUser(tokenUserId),
+    queryKey: ['current-user'],
+    queryFn: () => fetchCurrentUser(),
   })
   const referenceData = useQuery({
-    queryKey: ['reference-data', tokenUserId],
-    queryFn: () => fetchReferenceData(tokenUserId),
+    queryKey: ['reference-data'],
+    queryFn: () => fetchReferenceData(),
   })
   const summary = useQuery({
-    queryKey: ['dashboard-summary', tokenUserId],
-    queryFn: () => fetchDashboardSummary(tokenUserId),
+    queryKey: ['dashboard-summary'],
+    queryFn: () => fetchDashboardSummary(),
   })
   const leads = useQuery({
-    queryKey: ['leads', tokenUserId, filters],
-    queryFn: () => fetchLeads(tokenUserId, filters),
+    queryKey: ['leads', filters],
+    queryFn: () => fetchLeads(filters),
   })
 
   return { currentUser, referenceData, summary, leads }
 }
 
-export function useLeadDetail(tokenUserId: string, selectedLeadId?: string) {
+export function useLeadDetail(selectedLeadId?: string) {
   const detail = useQuery({
-    queryKey: ['lead-detail', tokenUserId, selectedLeadId],
-    queryFn: () => fetchLeadDetail(tokenUserId, selectedLeadId ?? ''),
+    queryKey: ['lead-detail', selectedLeadId],
+    queryFn: () => fetchLeadDetail(selectedLeadId ?? ''),
     enabled: Boolean(selectedLeadId),
   })
 
   return detail
 }
 
-export function useLeadMutations(tokenUserId: string) {
+export function useLeadMutations() {
   const queryClient = useQueryClient()
   const invalidateLeads = async () => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['leads', tokenUserId] }),
-      queryClient.invalidateQueries({ queryKey: ['dashboard-summary', tokenUserId] }),
-      queryClient.invalidateQueries({ queryKey: ['lead-detail', tokenUserId] }),
+      queryClient.invalidateQueries({ queryKey: ['leads'] }),
+      queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] }),
+      queryClient.invalidateQueries({ queryKey: ['lead-detail'] }),
     ])
   }
 
   const updateStatus = useMutation({
     mutationFn: ({ leadId, status }: { leadId: string; status: LeadStatus }) =>
-      updateLeadStatus(tokenUserId, leadId, status),
+      updateLeadStatus(leadId, status),
     onSuccess: async () => {
       await invalidateLeads()
       toast.success('Lead status updated')
@@ -75,7 +74,7 @@ export function useLeadMutations(tokenUserId: string) {
 
   const assign = useMutation({
     mutationFn: ({ leadId, assignedToUserId }: { leadId: string; assignedToUserId: string }) =>
-      assignLead(tokenUserId, leadId, assignedToUserId),
+      assignLead(leadId, assignedToUserId),
     onSuccess: async () => {
       await invalidateLeads()
       toast.success('Lead assignment updated')
@@ -84,7 +83,7 @@ export function useLeadMutations(tokenUserId: string) {
 
   const activity = useMutation({
     mutationFn: ({ leadId, request }: { leadId: string; request: CreateLeadActivityRequest }) =>
-      logLeadActivity(tokenUserId, leadId, request),
+      logLeadActivity(leadId, request),
     onSuccess: async () => {
       await invalidateLeads()
       toast.success('Activity logged')
@@ -92,7 +91,7 @@ export function useLeadMutations(tokenUserId: string) {
   })
 
   const create = useMutation({
-    mutationFn: (request: CreateLeadRequest) => createLead(tokenUserId, request),
+    mutationFn: (request: CreateLeadRequest) => createLead(request),
     onSuccess: async () => {
       await invalidateLeads()
       toast.success('Lead created')

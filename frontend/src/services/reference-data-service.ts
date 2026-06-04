@@ -4,10 +4,10 @@ import type {
   ReferenceDataResponse,
 } from '@/features/leads/types'
 
-export function fetchCurrentUser(tokenUserId: string) {
-  return apiRequest<CurrentUserResponse>('/api/v1/me', { tokenUserId })
+export function fetchCurrentUser() {
+  return apiRequest<CurrentUserResponse>('/api/v1/me')
 }
 
-export function fetchReferenceData(tokenUserId: string) {
-  return apiRequest<ReferenceDataResponse>('/api/v1/reference-data', { tokenUserId })
+export function fetchReferenceData() {
+  return apiRequest<ReferenceDataResponse>('/api/v1/reference-data')
 }

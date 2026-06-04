@@ -4,7 +4,7 @@
 
 The Sales Lead Management Tool is a dealership-scoped CRM service. It accepts leads from a website integration, exposes lead work queues to salespeople and managers, records follow-up activity, and maintains assignment history.
 
-The backend owns authorization, persistence, validation, and audit-friendly timeline behavior. The implemented React + Vite dashboard consumes the REST API for persona-based lead workflows, while cURL and OpenAPI support API verification.
+The backend owns authentication, authorization, persistence, validation, and audit-friendly timeline behavior. The implemented React + Vite dashboard consumes the REST API through email/password sessions, while cURL and OpenAPI support API verification.
 
 ## Actors
 
@@ -13,7 +13,7 @@ The backend owns authorization, persistence, validation, and audit-friendly time
 | Website Integration | Creates website-originated leads through the lead creation API. |
 | Salesperson | Works assigned leads, reads details, logs activities, and updates status for assigned leads. |
 | Manager | Sees dealership leads, assigns/reassigns work, logs activities, and updates status. |
-| Admin | Has manager-level lead permissions plus documented responsibility for users, campaigns, sources, and dealership configuration. |
+| Admin | Has manager-level lead permissions and can create `SALES` and `MANAGER` staff accounts for the dealership. |
 
 ## Operating Environment
 
@@ -21,7 +21,8 @@ The backend owns authorization, persistence, validation, and audit-friendly time
 - PostgreSQL with Flyway-managed schema migrations.
 - Local development uses Docker Compose for PostgreSQL.
 - The frontend runs with Vite on `http://localhost:5173` and proxies `/api` to the backend.
-- Local auth uses bearer tokens in the shape `Authorization: Bearer user:<uuid>`.
+- Dashboard auth uses email/password login, HttpOnly session cookies, and CSRF protection.
+- Local and test cURL auth can use bearer tokens in the shape `Authorization: Bearer user:<uuid>`.
 - OpenAPI is available outside production through Springdoc.
 
 ## Technology Choices
@@ -32,7 +33,7 @@ The backend owns authorization, persistence, validation, and audit-friendly time
 | Gradle | Matches the reference repo conventions and supports concise CI commands. |
 | PostgreSQL + Flyway | Persistent relational CRM data, schema versioning, and `ddl-auto=validate` discipline. |
 | Spring Data JPA | Fast implementation with explicit repositories and transaction boundaries. |
-| Spring Security | RBAC, local dev bearer support, and a clean future JWT resource-server path. |
+| Spring Security | Email/password login, session cookies, CSRF protection, RBAC, and non-prod local bearer support. |
 | MapStruct | Compile-time mapper generation for application response mapping behind the `LeadResponseMapper` interface. |
 | React + Vite | Implemented dashboard client with shadcn/ui components, TanStack Query, service wrappers, and local proxy support. |
 | Docker Compose | Local PostgreSQL and repeatable reviewer setup. |
@@ -54,6 +55,6 @@ Application services do not import API or infrastructure classes. That rule is c
 ## Assumptions And Dependencies
 
 - Dealership is the tenant boundary for users, customers, vehicles, campaigns, leads, assignments, and activities.
-- Local auth resolves the user from the seeded `app_users` table; roles and dealership scope are database-backed.
+- Authentication resolves the user from the seeded `app_users` table; roles and dealership scope are database-backed.
 - Reference data for the current submission is managed through Flyway seed data.
 - Only true secrets belong in `.env`; non-secret defaults remain in tracked config, scripts, Docker Compose, or CI.

@@ -38,16 +38,17 @@ cd frontend && npm test -- --run && npm run build && npm run e2e
 
 GitHub Actions runs the same backend Gradle/Docker checks and frontend npm unit, build, and Playwright checks for pull requests to `main`.
 
-## Demo Personas
+## Demo Accounts
 
-Local authentication uses `Authorization: Bearer user:<uuid>`.
+The React dashboard uses email/password login with an HttpOnly session cookie and CSRF protection. Seeded staff users share the demo password `KeyloopDemo!2026`.
 
-| Persona | UUID | Role |
+| Account | Email | Role |
 |---|---|---|
-| Alice Sales | `20000000-0000-0000-0000-000000000001` | `SALES` |
-| Bob Sales | `20000000-0000-0000-0000-000000000002` | `SALES` |
-| Mia Manager | `20000000-0000-0000-0000-000000000003` | `MANAGER` |
-| Andy Admin | `20000000-0000-0000-0000-000000000004` | `ADMIN` |
-| Website Integration | `20000000-0000-0000-0000-000000000006` | `WEBSITE_INTEGRATION` |
+| Alice Sales | `alice.sales@example.com` | `SALES` |
+| Bob Sales | `bob.sales@example.com` | `SALES` |
+| Mia Manager | `mia.manager@example.com` | `MANAGER` |
+| Andy Admin | `andy.admin@example.com` | `ADMIN` |
+
+Local and test profiles also keep the cURL-friendly `Authorization: Bearer user:<uuid>` convention for direct API demos. That local bearer path is disabled when the `prod` profile is active.
 
 Backend-specific architecture and API documentation remain under `backend/docs`.

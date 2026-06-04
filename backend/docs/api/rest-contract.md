@@ -2,13 +2,30 @@
 
 ## Auth
 
-Local calls use:
+Dashboard calls use email/password login with an HttpOnly session cookie. Mutating session-authenticated requests must include the CSRF token returned by `GET /api/v1/auth/csrf`.
+
+```http
+GET /api/v1/auth/csrf
+POST /api/v1/auth/login
+POST /api/v1/auth/logout
+```
+
+Login request:
+
+```json
+{
+  "email": "mia.manager@example.com",
+  "password": "KeyloopDemo!2026"
+}
+```
+
+Local and test cURL calls can also use:
 
 ```text
 Authorization: Bearer user:<uuid>
 ```
 
-The UUID must match an active `app_users.id` row. Role and dealership scope are loaded from the database.
+The UUID must match an active `app_users.id` row. Role and dealership scope are loaded from the database. The local bearer path is disabled under the `prod` profile.
 
 ## Common Response Shapes
 
@@ -44,6 +61,9 @@ Errors include `requestId`:
 
 | Method | Path | Permission | Response |
 |---|---|---|---|
+| `GET` | `/api/v1/auth/csrf` | anonymous | `ApiEnvelope<CsrfTokenResponse>` |
+| `POST` | `/api/v1/auth/login` | anonymous staff credentials | `ApiEnvelope<CurrentUserResponse>` |
+| `POST` | `/api/v1/auth/logout` | authenticated session | `ApiEnvelope<Void>` |
 | `GET` | `/api/v1/leads` | `lead:read` | `ApiEnvelope<PagedResponse<LeadSummaryResponse>>` |
 | `GET` | `/api/v1/leads/dashboard-summary` | `lead:read` | `ApiEnvelope<DashboardSummaryResponse>` |
 | `POST` | `/api/v1/leads` | `lead:create:web` or manager/admin | `ApiEnvelope<LeadDetailResponse>` |
@@ -53,6 +73,23 @@ Errors include `requestId`:
 | `POST` | `/api/v1/leads/{leadId}/activities` | `lead:activity:create` | `ApiEnvelope<LeadActivityResponse>` |
 | `GET` | `/api/v1/me` | authenticated active user | `ApiEnvelope<CurrentUserResponse>` |
 | `GET` | `/api/v1/reference-data` | authenticated active user | `ApiEnvelope<ReferenceDataResponse>` |
+| `POST` | `/api/v1/users` | admin only | `ApiEnvelope<StaffUserResponse>` |
+
+## Create Staff User
+
+Only `ADMIN` users can create staff accounts, and v1 allows only `SALES` and `MANAGER` roles.
+
+```json
+{
+  "email": "new.sales@example.com",
+  "displayName": "New Sales",
+  "role": "SALES",
+  "password": "CreatedDemo!2026",
+  "passwordConfirmation": "CreatedDemo!2026"
+}
+```
+
+Duplicate email addresses return `409 Conflict`.
 
 ## Lead Inbox
 

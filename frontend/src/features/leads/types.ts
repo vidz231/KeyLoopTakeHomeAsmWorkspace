@@ -16,40 +16,6 @@ export type CampaignStatus = 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ENDED'
 
 export type LeadSourceChannel = 'WEBSITE' | 'PHONE' | 'EMAIL' | 'THIRD_PARTY'
 
-export type Persona = {
-  id: string
-  displayName: string
-  role: UserRole
-}
-
-export const PERSONAS: Persona[] = [
-  {
-    id: '20000000-0000-0000-0000-000000000003',
-    displayName: 'Mia Manager',
-    role: 'MANAGER',
-  },
-  {
-    id: '20000000-0000-0000-0000-000000000001',
-    displayName: 'Alice Sales',
-    role: 'SALES',
-  },
-  {
-    id: '20000000-0000-0000-0000-000000000002',
-    displayName: 'Bob Sales',
-    role: 'SALES',
-  },
-  {
-    id: '20000000-0000-0000-0000-000000000004',
-    displayName: 'Andy Admin',
-    role: 'ADMIN',
-  },
-  {
-    id: '20000000-0000-0000-0000-000000000006',
-    displayName: 'Website Integration',
-    role: 'WEBSITE_INTEGRATION',
-  },
-]
-
 export type DealershipResponse = {
   id: string
   code: string
@@ -175,6 +141,26 @@ export type ReferenceDataResponse = {
   statuses: EnumOptionResponse[]
   priorities: EnumOptionResponse[]
   activityTypes: EnumOptionResponse[]
+}
+
+export type LoginRequest = {
+  email: string
+  password: string
+}
+
+export type CreateStaffUserRequest = {
+  email: string
+  displayName: string
+  role: Extract<UserRole, 'SALES' | 'MANAGER'>
+  password: string
+  passwordConfirmation: string
+}
+
+export type StaffUserResponse = {
+  id: string
+  displayName: string
+  email: string
+  role: Extract<UserRole, 'SALES' | 'MANAGER'>
 }
 
 export type LeadFilters = {

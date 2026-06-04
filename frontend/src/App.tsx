@@ -1,13 +1,18 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AppShell } from '@/components/layout/AppShell'
 import { Toaster } from '@/components/ui/sonner'
+import { Skeleton } from '@/components/ui/skeleton'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { AuthScreen } from '@/features/auth/AuthScreen'
 import { LeadDashboard } from '@/features/leads/LeadDashboard'
-import { PERSONAS } from '@/features/leads/types'
+import type { CurrentUserResponse, LoginRequest } from '@/features/leads/types'
+import { clearCsrfToken } from '@/lib/api-client'
+import { login, logout } from '@/services/auth-service'
+import { fetchCurrentUser } from '@/services/reference-data-service'
 
 export default function App() {
-  const [personaId, setPersonaId] = useState(PERSONAS[0].id)
+  const [currentUser, setCurrentUser] = useState<CurrentUserResponse | null>()
   const queryClient = useMemo(
     () =>
       new QueryClient({
@@ -20,19 +25,65 @@ export default function App() {
       }),
     [],
   )
-  const persona = PERSONAS.find((item) => item.id === personaId) ?? PERSONAS[0]
+
+  useEffect(() => {
+    let isMounted = true
+    fetchCurrentUser()
+      .then((user) => {
+        if (isMounted) {
+          setCurrentUser(user)
+        }
+      })
+      .catch(() => {
+        if (isMounted) {
+          setCurrentUser(null)
+        }
+      })
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const onUnauthorized = () => {
+      clearCsrfToken()
+      queryClient.clear()
+      setCurrentUser(null)
+    }
+    window.addEventListener('keyloop:unauthorized', onUnauthorized)
+    return () => window.removeEventListener('keyloop:unauthorized', onUnauthorized)
+  }, [queryClient])
+
+  async function handleLogin(request: LoginRequest) {
+    const user = await login(request)
+    queryClient.clear()
+    setCurrentUser(user)
+  }
+
+  async function handleLogout() {
+    await logout().catch(() => undefined)
+    queryClient.clear()
+    setCurrentUser(null)
+  }
 
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <AppShell
-          personas={PERSONAS}
-          personaId={persona.id}
-          onPersonaChange={setPersonaId}
-          apiOk={persona.role !== 'WEBSITE_INTEGRATION'}
-        >
-          <LeadDashboard persona={persona} />
-        </AppShell>
+        {currentUser === undefined ? (
+          <main className="grid min-h-screen place-items-center bg-background p-6">
+            <div className="grid w-full max-w-sm gap-3">
+              <Skeleton className="h-10 w-44" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          </main>
+        ) : currentUser === null ? (
+          <AuthScreen onLogin={handleLogin} />
+        ) : (
+          <AppShell currentUser={currentUser} apiOk onLogout={handleLogout}>
+            <LeadDashboard currentUser={currentUser} />
+          </AppShell>
+        )}
         <Toaster />
       </TooltipProvider>
     </QueryClientProvider>
