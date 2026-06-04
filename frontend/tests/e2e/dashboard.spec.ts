@@ -41,6 +41,19 @@ test('givenActivitySubmittedWhenApiSucceedsThenTimelineAndToastUpdate', async ({
   await expect(page.getByText('Called customer from dashboard')).toBeVisible()
 })
 
+test('givenUnauthenticatedUserWhenLoginPageLoadsThenRegisterSectionIsNotShown', async ({ page }) => {
+  await installApiMocks(page, { startUnauthenticated: true })
+  await page.goto('/')
+
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Create account' })).toHaveCount(0)
+  await expect(page.getByText('Admins add Sales and Manager accounts after sign in.')).toHaveCount(0)
+  await expect(page.getByText('Created by admin')).toHaveCount(0)
+  await expect(page.getByText('staff@dealership.com')).toHaveCount(0)
+  await expect(page.getByText('Sales or Manager')).toHaveCount(0)
+  await expect(page.getByText('Website integration users remain API-only and cannot sign in here.')).toHaveCount(0)
+})
+
 test('givenAdminLogsInWhenCreatingManagerThenNewManagerCanLogin', async ({ page }) => {
   await installApiMocks(page, { startUnauthenticated: true, loginUser: andyAdmin })
   await page.goto('/')

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { AlertCircleIcon, LockIcon, LogInIcon, MailIcon, ShieldCheckIcon, UserIcon } from 'lucide-react'
+import { AlertCircleIcon, LockIcon, LogInIcon, MailIcon } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -40,8 +40,8 @@ export function AuthScreen({ onLogin }: AuthScreenProps) {
       </aside>
 
       <section className="grid min-h-screen place-items-center px-4 py-8 lg:pl-56">
-        <div className="grid w-full max-w-5xl overflow-hidden rounded-lg border bg-card shadow-sm lg:grid-cols-2">
-          <section className="flex min-h-[560px] flex-col justify-between p-6 sm:p-8 lg:p-12">
+        <div className="w-full max-w-md overflow-hidden rounded-lg border bg-card shadow-sm">
+          <section className="flex flex-col gap-8 p-6 sm:p-8">
             <div className="flex items-center gap-4 text-[#061d2f]">
               <div className="text-4xl font-semibold leading-none text-[#33c7bd]">K</div>
               <div className="text-2xl font-semibold">
@@ -105,42 +105,6 @@ export function AuthScreen({ onLogin }: AuthScreenProps) {
               Demo password: <span className="font-medium text-foreground">KeyloopDemo!2026</span>
             </p>
           </section>
-
-          <aside className="flex min-h-[560px] flex-col justify-between border-t p-6 sm:p-8 lg:border-l lg:border-t-0 lg:p-12">
-            <div className="flex flex-col gap-6">
-              <div className="flex flex-col gap-2">
-                <h2 className="text-2xl font-semibold tracking-normal">Create account</h2>
-                <p className="text-sm text-muted-foreground">Admins add Sales and Manager accounts after sign in.</p>
-              </div>
-
-              <div className="grid gap-5">
-                <div className="grid gap-2">
-                  <span className="text-sm font-medium">Display name</span>
-                  <div className="flex h-10 items-center gap-3 rounded-lg border px-3 text-sm text-muted-foreground">
-                    <UserIcon className="size-4" />
-                    Created by admin
-                  </div>
-                </div>
-                <div className="grid gap-2">
-                  <span className="text-sm font-medium">Email</span>
-                  <div className="flex h-10 items-center gap-3 rounded-lg border px-3 text-sm text-muted-foreground">
-                    <MailIcon className="size-4" />
-                    staff@dealership.com
-                  </div>
-                </div>
-                <div className="grid gap-2">
-                  <span className="text-sm font-medium">Role</span>
-                  <div className="flex h-10 items-center gap-3 rounded-lg border px-3 text-sm text-muted-foreground">
-                    <ShieldCheckIcon className="size-4" />
-                    Sales or Manager
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="rounded-lg border bg-muted/40 p-4 text-sm text-muted-foreground">
-              Website integration users remain API-only and cannot sign in here.
-            </div>
-          </aside>
         </div>
       </section>
     </main>
