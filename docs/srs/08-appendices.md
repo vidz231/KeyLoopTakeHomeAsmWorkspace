@@ -27,11 +27,10 @@ Quality ownership remained with the engineer: every AI-generated design decision
 ## Verification Commands
 
 ```bash
-./gradlew test
-./gradlew bootJar
-docker build .
-cd ../frontend
-npm test -- --run
-npm run build
-npm run e2e
+cd backend && ./gradlew test
+cd backend && ./gradlew bootJar
+cd backend && docker build .
+cd frontend && npm test -- --run
+cd frontend && npm run build
+cd frontend && npm run e2e
 ```

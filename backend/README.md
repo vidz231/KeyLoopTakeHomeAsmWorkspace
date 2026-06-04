@@ -25,12 +25,12 @@ Application services do not import API or infrastructure classes. That rule is c
 
 ## Documentation
 
-- [Documentation index](docs/README.md)
-- [Software requirements specification](docs/srs/README.md)
-- [Use cases](docs/srs/04-use-cases.md)
-- [Architecture diagrams](docs/architecture/high-level-architecture.md)
-- [Data dictionary](docs/data/data-dictionary.md)
-- [REST API contract](docs/api/rest-contract.md)
+- [Documentation index](../docs/README.md)
+- [Software requirements specification](../docs/srs/README.md)
+- [Use cases](../docs/srs/04-use-cases.md)
+- [Architecture diagrams](../docs/architecture/high-level-architecture.md)
+- [Data dictionary](../docs/data/data-dictionary.md)
+- [REST API contract](../docs/api/rest-contract.md)
 
 ## Technology Choices
 

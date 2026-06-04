@@ -6,6 +6,7 @@ This repository is a full-stack workspace for the Keyloop Scenario C sales lead 
 
 | Folder | Purpose |
 |---|---|
+| `docs/` | Root system design package with SRS, C4 architecture diagrams, API contract, data model, RBAC, and testing evidence. |
 | `backend/` | Spring Boot 3.5 API, PostgreSQL persistence, Flyway migrations, RBAC, request tracing, and backend tests. |
 | `frontend/` | React + Vite + TypeScript dashboard built with shadcn/ui components and service-based API access. |
 
@@ -51,4 +52,4 @@ The React dashboard uses email/password login with an HttpOnly session cookie an
 
 Local and test profiles also keep the cURL-friendly `Authorization: Bearer user:<uuid>` convention for direct API demos. That local bearer path is disabled when the `prod` profile is active.
 
-Backend-specific architecture and API documentation remain under `backend/docs`.
+System design documentation starts at [docs/README.md](docs/README.md), including the C4 architecture diagrams, SRS, API contract, data model, RBAC, and testing evidence.
