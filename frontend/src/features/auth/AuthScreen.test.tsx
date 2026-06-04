@@ -4,6 +4,20 @@ import { describe, expect, it, vi } from 'vitest'
 import { AuthScreen } from './AuthScreen'
 
 describe('AuthScreen', () => {
+  it('shouldNotRenderRegisterSectionWhenLoginPageIsRendered', () => {
+    const onLogin = vi.fn().mockResolvedValue(undefined)
+
+    render(<AuthScreen onLogin={onLogin} />)
+
+    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Create account' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Admins add Sales and Manager accounts after sign in.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Created by admin')).not.toBeInTheDocument()
+    expect(screen.queryByText('staff@dealership.com')).not.toBeInTheDocument()
+    expect(screen.queryByText('Sales or Manager')).not.toBeInTheDocument()
+    expect(screen.queryByText('Website integration users remain API-only and cannot sign in here.')).not.toBeInTheDocument()
+  })
+
   it('shouldCallLoginWhenCredentialsAreSubmitted', async () => {
     const onLogin = vi.fn().mockResolvedValue(undefined)
 
