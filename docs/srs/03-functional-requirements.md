@@ -63,7 +63,7 @@ The system shall allow managers and admins to manually update lead status at `PA
 
 Acceptance criteria:
 
-- Given a manager or admin can update a dealership lead, when any valid `LeadStatus` is submitted, then the lead status changes, `updated_at` is touched, and a `STATUS_CHANGE` activity is appended.
+- Given a manager or admin can update a dealership lead, when any valid `LeadStatus` is submitted, then the lead status changes, `updated_at` is touched, and a `STATUS_CHANGE` activity appears in the lead detail timeline.
 - Given a manager or admin intentionally reopens or corrects a closed lead, when a valid non-closed status is submitted, then the explicit manual change is allowed.
 - Given a manager or admin manually closes a lead while a pending closure request exists, when the requested status matches the manual status, then the pending request is marked `APPROVED`; when it differs, then the pending request is marked `REJECTED`.
 - Given the submitted status is the current status, when the update runs, then no duplicate status-change activity is created.

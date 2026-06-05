@@ -505,6 +505,79 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void givenAuthorizedStatusUpdateWhenLeadDetailFetchedThenStatusActivityAppearsInTimeline() throws Exception {
+        String leadId = createAssignedLead("status.timeline@example.com", ALICE);
+
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/status", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "status": "CONTACTED"
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("CONTACTED"));
+
+        mockMvc.perform(get("/api/v1/leads/{leadId}", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("CONTACTED"))
+            .andExpect(jsonPath("$.data.activities[*].type", hasItem("STATUS_CHANGE")))
+            .andExpect(jsonPath("$.data.activities[*].summary", hasItem("Status changed from NEW to CONTACTED")))
+            .andExpect(jsonPath("$.data.activities[*].previousStatus", hasItem("NEW")))
+            .andExpect(jsonPath("$.data.activities[*].newStatus", hasItem("CONTACTED")));
+    }
+
+    @Test
+    void givenClosedStatusUpdateWhenLeadDetailFetchedThenClosureActivityAppearsInTimeline() throws Exception {
+        String leadId = createAssignedLead("status.closure.timeline@example.com", ALICE);
+        String requestId = requestClosure(leadId, ALICE, "CLOSED_LOST", "Customer bought from another dealer.");
+
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/closure-requests/{requestId}", leadId, requestId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "decision": "APPROVE",
+                      "reviewerNote": "Closure reason accepted."
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("CLOSED_LOST"));
+
+        mockMvc.perform(get("/api/v1/leads/{leadId}", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("CLOSED_LOST"))
+            .andExpect(jsonPath("$.data.activities[*].type", hasItem("STATUS_CHANGE")))
+            .andExpect(jsonPath("$.data.activities[*].summary", hasItem("Status changed from NEW to CLOSED_LOST")))
+            .andExpect(jsonPath("$.data.activities[*].previousStatus", hasItem("NEW")))
+            .andExpect(jsonPath("$.data.activities[*].newStatus", hasItem("CLOSED_LOST")));
+    }
+
+    @Test
+    void givenInvalidStatusUpdateWhenValidationFailsThenNoStatusActivityIsCreated() throws Exception {
+        String leadId = createAssignedLead("status.invalid.timeline@example.com", ALICE);
+
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/status", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "status": "ARCHIVED"
+                    }
+                    """))
+            .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/v1/leads/{leadId}", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("NEW"))
+            .andExpect(jsonPath("$.data.activities[*].type", not(hasItem("STATUS_CHANGE"))));
+    }
+
+    @Test
     void givenAssignedLeadWhenSalespersonPatchesStatusThenForbiddenReturned() throws Exception {
         updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "CONTACTED")
             .andExpect(status().isForbidden());
