@@ -16,7 +16,7 @@ import { LeadDetailPanel } from './components/LeadDetailPanel'
 import { LeadFiltersBar } from './components/LeadFiltersBar'
 import { LeadTable } from './components/LeadTable'
 import { SummaryCards } from './components/SummaryCards'
-import { useLeadDashboard, useLeadDetail, useLeadMutations } from './hooks/useLeadDashboard'
+import { useLeadDashboard, useLeadDetail, useLeadMutations, useLeadNotifications } from './hooks/useLeadDashboard'
 import { useLeadRealtime } from './hooks/useLeadRealtime'
 
 type LeadDashboardProps = {
@@ -31,6 +31,7 @@ export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDas
   const [isDetailSheetOpen, setIsDetailSheetOpen] = useState(false)
   const dashboard = useLeadDashboard(filters)
   const mutations = useLeadMutations()
+  useLeadNotifications(currentUser.id)
 
   const leads = dashboard.leads.data
   const visibleSelectedLeadId = useMemo(
@@ -145,15 +146,14 @@ export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDas
               </AlertDescription>
             </Alert>
           ) : detail.isLoading || (detail.isFetching && !detail.data) ? (
-            <div
+            <output
               aria-label="Loading lead detail"
               className="flex flex-col gap-3 p-4 pt-12"
-              role="status"
             >
               <Skeleton className="h-16 w-full" />
               <Skeleton className="h-24 w-full" />
               <Skeleton className="h-32 w-full" />
-            </div>
+            </output>
           ) : (
             <LeadDetailPanel
               lead={detail.data as LeadDetailResponse | undefined}

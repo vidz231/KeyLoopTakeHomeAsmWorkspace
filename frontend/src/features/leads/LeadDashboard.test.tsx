@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { LeadDashboard } from './LeadDashboard'
 import {
@@ -11,16 +11,57 @@ import {
   leadDetail,
   leadsPage,
   miaManager,
+  notificationsPage,
   referenceData,
+  statusNotification,
   summary,
 } from '@/test/fixtures'
-import type { LeadFilters } from './types'
+import type { LeadFilters, NotificationListResponse } from '@/features/leads/types'
 
 const requestedPaths: string[] = []
 const initialFilters: LeadFilters = {
   page: 0,
   limit: 10,
 }
+
+class MockEventSource {
+  static instances: MockEventSource[] = []
+
+  readonly url: string
+  readonly withCredentials: boolean
+  readonly close = vi.fn()
+  private readonly listeners = new Map<string, EventListener[]>()
+
+  constructor(url: string, options?: EventSourceInit) {
+    this.url = url
+    this.withCredentials = Boolean(options?.withCredentials)
+    MockEventSource.instances.push(this)
+  }
+
+  addEventListener(type: string, listener: EventListener) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener])
+  }
+
+  removeEventListener(type: string, listener: EventListener) {
+    this.listeners.set(
+      type,
+      (this.listeners.get(type) ?? []).filter((candidate) => candidate !== listener),
+    )
+  }
+
+  emit(type: string, data: unknown) {
+    for (const listener of this.listeners.get(type) ?? []) {
+      listener(new MessageEvent(type, { data: JSON.stringify(data) }))
+    }
+  }
+}
+
+vi.mock('sonner', () => ({
+  toast: {
+    info: vi.fn(),
+    success: vi.fn(),
+  },
+}))
 
 const server = setupServer(
   http.get('*/api/v1/me', ({ request }) => {
@@ -49,7 +90,9 @@ describe('LeadDashboard', () => {
   beforeAll(() => server.listen())
   afterEach(() => {
     requestedPaths.length = 0
+    MockEventSource.instances.length = 0
     server.resetHandlers()
+    vi.unstubAllGlobals()
   })
   afterAll(() => server.close())
 
@@ -106,6 +149,54 @@ describe('LeadDashboard', () => {
 
     resolveDetail?.()
     expect(await screen.findByText('Activity Timeline')).toBeInTheDocument()
+  })
+
+  it('shouldPrependStreamedNotificationWhenStatusEventArrives', async () => {
+    vi.stubGlobal('EventSource', MockEventSource)
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    queryClient.setQueryData<NotificationListResponse>(['notifications'], {
+      ...notificationsPage,
+      items: [],
+      totalItems: 0,
+      unreadCount: 0,
+    })
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <LeadDashboard
+            currentUser={miaManager}
+            filters={initialFilters}
+            onFiltersChange={() => undefined}
+          />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('Sam Taylor')).toBeInTheDocument()
+    const notificationStream = MockEventSource.instances.find(
+      (instance) => instance.url === '/api/v1/notifications/stream',
+    )
+    expect(notificationStream).toMatchObject({
+      url: '/api/v1/notifications/stream',
+      withCredentials: true,
+    })
+
+    requestedPaths.length = 0
+    notificationStream?.emit('lead-status-changed', statusNotification)
+
+    await waitFor(() => {
+      expect(queryClient.getQueryData<NotificationListResponse>(['notifications'])?.items[0])
+        .toEqual(statusNotification)
+      expect(requestedPaths).toEqual(
+        expect.arrayContaining([
+          '/api/v1/leads/dashboard-summary',
+          '/api/v1/leads',
+        ]),
+      )
+    })
   })
 })
 

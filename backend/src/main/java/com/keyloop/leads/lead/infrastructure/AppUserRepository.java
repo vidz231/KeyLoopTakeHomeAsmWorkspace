@@ -18,4 +18,6 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     boolean existsByEmailIgnoreCase(String email);
 
     List<AppUser> findByDealershipIdAndRoleAndActiveTrueOrderByDisplayNameAsc(UUID dealershipId, UserRole role);
+
+    List<AppUser> findByDealershipIdAndRoleInAndActiveTrueOrderByDisplayNameAsc(UUID dealershipId, List<UserRole> roles);
 }

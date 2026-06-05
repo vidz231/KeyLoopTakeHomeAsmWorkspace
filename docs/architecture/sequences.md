@@ -65,3 +65,25 @@ flowchart TD
     classDef added fill:#dcfce7,stroke:#22c55e,color:#14532d
     classDef modified fill:#fef9c3,stroke:#eab308,color:#713f12
 ```
+
+## Lead Status Persistent Notifications
+
+```mermaid
+flowchart TD
+    Old["Previous behavior: status change only delivered online SSE notification"]:::modified
+    Persist["Added: create persisted notification rows with JSONB payload"]:::added
+    Resolve["Modified: recipients are all eligible users, not only online users"]:::modified
+    Stream["Modified: online users receive persisted notification over SSE"]:::modified
+    Inbox["Added: bell menu loads unread/read notifications from API"]:::added
+    Read["Added: mark one or all notifications read"]:::added
+    Cleanup["Added: delete read notifications 30 days after read_at"]:::added
+    Removed["Removed logic: none; online-only notification storage is superseded"]:::removed
+
+    Old --> Persist --> Resolve --> Stream
+    Persist --> Inbox --> Read --> Cleanup
+    Removed -. superseded by persistence .-> Persist
+
+    classDef removed fill:#fee2e2,stroke:#ef4444,color:#7f1d1d
+    classDef added fill:#dcfce7,stroke:#22c55e,color:#14532d
+    classDef modified fill:#fef9c3,stroke:#eab308,color:#713f12
+```

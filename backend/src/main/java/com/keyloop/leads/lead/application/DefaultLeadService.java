@@ -51,6 +51,7 @@ public class DefaultLeadService implements LeadService {
     private final CampaignPort campaignPort;
     private final LeadActivityPort leadActivityPort;
     private final LeadResponseMapper mapper;
+    private final LeadStatusNotificationService leadStatusNotificationService;
     private final LeadRealtimeService leadRealtimeService;
 
     public DefaultLeadService(
@@ -63,6 +64,7 @@ public class DefaultLeadService implements LeadService {
         CampaignPort campaignPort,
         LeadActivityPort leadActivityPort,
         LeadResponseMapper mapper,
+        LeadStatusNotificationService leadStatusNotificationService,
         LeadRealtimeService leadRealtimeService
     ) {
         this.authenticatedUserService = authenticatedUserService;
@@ -74,6 +76,7 @@ public class DefaultLeadService implements LeadService {
         this.campaignPort = campaignPort;
         this.leadActivityPort = leadActivityPort;
         this.mapper = mapper;
+        this.leadStatusNotificationService = leadStatusNotificationService;
         this.leadRealtimeService = leadRealtimeService;
     }
 
@@ -178,6 +181,7 @@ public class DefaultLeadService implements LeadService {
         LeadStatus previousStatus = lead.getStatus();
         lead.updateStatus(command.status());
         leadPort.save(lead);
+        leadStatusNotificationService.notifyStatusChanged(user, lead, previousStatus);
 
         log.info(
             "lead_service event=update_status lead_id={} status={} request_id={}",

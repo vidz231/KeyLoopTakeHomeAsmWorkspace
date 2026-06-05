@@ -81,3 +81,15 @@ Acceptance criteria:
 - Given a non-admin submits staff account data, when authorization runs, then the API returns `403`.
 - Given the role is not `SALES` or `MANAGER`, when validation runs, then the API returns `400`.
 - Given the email already exists, when account creation runs, then the API returns `409`.
+
+## FR-009 Persistent Lead Status Notifications
+
+The system shall persist lead status notifications with read/unread state.
+
+Acceptance criteria:
+
+- Given a lead status changes, when the actor saves the new status, then unread notifications are created for active eligible staff who can read the lead, excluding the actor.
+- Given an eligible user was offline, when they open the app later, then unread notifications appear in the notification menu.
+- Given a user reads one notification or marks all notifications read, when the action succeeds, then `read_at` and `expires_at` are set and unread count reflects the change.
+- Given a read notification reaches its retention cutoff, when scheduled cleanup runs, then the row is deleted.
+- Given another user owns a notification, when the current user tries to mark it read by ID, then the API does not modify it.

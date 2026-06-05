@@ -19,6 +19,7 @@ The service uses a normalized dealership-scoped CRM model.
 - `leads` stores the core sales lead.
 - `lead_assignments` stores assignment history.
 - `lead_activities` stores follow-up timeline events.
+- `notifications` stores persistent lead status notifications with read/unread state and JSONB display payloads.
 
 ## Schema Governance
 
@@ -26,3 +27,4 @@ The service uses a normalized dealership-scoped CRM model.
 - Hibernate uses schema validation discipline through application configuration.
 - Dealership-scoped foreign keys and indexes support tenant isolation and reviewer-visible query behavior.
 - Active assignment uniqueness is enforced with a partial unique index on `lead_assignments(lead_id) where ended_at is null`.
+- Notification retention deletes only read rows where `expires_at <= now`; unread notification rows keep `expires_at` null.

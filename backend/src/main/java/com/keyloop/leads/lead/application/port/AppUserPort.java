@@ -18,4 +18,6 @@ public interface AppUserPort {
     AppUser save(AppUser user);
 
     List<AppUser> findActiveSalesByDealership(UUID dealershipId);
+
+    List<AppUser> findActiveStaffByDealership(UUID dealershipId);
 }

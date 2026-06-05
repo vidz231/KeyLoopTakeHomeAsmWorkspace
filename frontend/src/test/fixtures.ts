@@ -2,7 +2,9 @@ import type {
   CurrentUserResponse,
   DashboardSummaryResponse,
   LeadDetailResponse,
+  LeadNotificationResponse,
   LeadSummaryResponse,
+  NotificationListResponse,
   PagedResponse,
   ReferenceDataResponse,
 } from '@/features/leads/types'
@@ -150,6 +152,33 @@ export const summary: DashboardSummaryResponse = {
   contactedLeads: 1,
   unassignedLeads: 1,
   followUpsDue: 0,
+}
+
+export const statusNotification: LeadNotificationResponse = {
+  type: 'LEAD_STATUS_CHANGED',
+  notificationId: '95000000-0000-0000-0000-000000000001',
+  leadId: leadSummary.id,
+  actorUserId: referenceData.salesUsers[0].id,
+  payload: {
+    customerDisplayName: 'Sam Taylor',
+    vehicleDisplayName: '2025 BMW i4',
+    previousStatus: 'NEW',
+    newStatus: 'CONTACTED',
+    actorDisplayName: 'Alice Sales',
+  },
+  createdAt: '2026-06-05T09:00:00Z',
+  readAt: null,
+  expiresAt: null,
+}
+
+export const notificationsPage: NotificationListResponse = {
+  items: [statusNotification],
+  page: 0,
+  limit: 20,
+  totalItems: 1,
+  totalPages: 1,
+  hasMore: false,
+  unreadCount: 1,
 }
 
 export function envelope<T>(data: T) {

@@ -59,6 +59,7 @@ class DefaultLeadServiceTest {
     @Mock CampaignPort campaignPort;
     @Mock LeadActivityPort leadActivityPort;
     @Mock LeadResponseMapper mapper;
+    @Mock LeadStatusNotificationService leadStatusNotificationService;
     @Mock LeadRealtimeService leadRealtimeService;
     @InjectMocks DefaultLeadService service;
 
@@ -250,6 +251,24 @@ class DefaultLeadServiceTest {
         assertThat(response.contactedLeads()).isEqualTo(1);
         assertThat(response.unassignedLeads()).isEqualTo(1);
         verify(leadPort).dashboardCounts(any(), any(), eq(false), any());
+    }
+
+    @Test
+    void shouldPublishStatusNotificationWhenStatusUpdated() {
+        UUID leadId = UUID.randomUUID();
+        AppUser salesperson = user(UserRole.SALES);
+        Lead lead = mock(Lead.class);
+        when(lead.getStatus()).thenReturn(LeadStatus.NEW, LeadStatus.CONTACTED);
+        when(authenticatedUserService.currentUser(any())).thenReturn(salesperson);
+        when(leadPort.findById(leadId)).thenReturn(Optional.of(lead));
+        when(leadAccessPolicy.canUpdateStatus(salesperson, lead)).thenReturn(true);
+        when(leadActivityPort.findTimelineByLeadId(leadId)).thenReturn(List.of());
+
+        service.updateStatus(authentication(salesperson), leadId, new UpdateLeadStatusCommand(LeadStatus.CONTACTED));
+
+        verify(lead).updateStatus(LeadStatus.CONTACTED);
+        verify(leadPort).save(lead);
+        verify(leadStatusNotificationService).notifyStatusChanged(salesperson, lead, LeadStatus.NEW);
     }
 
     @Test

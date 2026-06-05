@@ -46,4 +46,12 @@ public class JpaAppUserAdapter implements AppUserPort {
     public List<AppUser> findActiveSalesByDealership(UUID dealershipId) {
         return repository.findByDealershipIdAndRoleAndActiveTrueOrderByDisplayNameAsc(dealershipId, UserRole.SALES);
     }
+
+    @Override
+    public List<AppUser> findActiveStaffByDealership(UUID dealershipId) {
+        return repository.findByDealershipIdAndRoleInAndActiveTrueOrderByDisplayNameAsc(
+            dealershipId,
+            List.of(UserRole.SALES, UserRole.MANAGER, UserRole.ADMIN)
+        );
+    }
 }
