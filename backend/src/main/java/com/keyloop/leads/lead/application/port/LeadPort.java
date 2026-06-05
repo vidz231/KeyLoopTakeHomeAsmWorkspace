@@ -18,6 +18,8 @@ public interface LeadPort {
         String sourceCode,
         UUID campaignId,
         UUID assignedUserId,
+        boolean followUpDue,
+        Instant now,
         String search,
         Pageable pageable
     );

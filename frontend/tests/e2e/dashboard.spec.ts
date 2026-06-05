@@ -9,6 +9,7 @@ import {
   statusNotification,
   summary,
 } from '../../src/test/fixtures'
+import { shortDateTime } from '../../src/lib/format'
 import type {
   CurrentUserResponse,
   LeadDetailResponse,
@@ -26,6 +27,8 @@ test('givenAuthenticatedManagerWhenDashboardLoadsThenInboxRendersWithoutDetailSh
   await expect(page.getByText('2025 BMW i4').first()).toBeVisible()
   await expect(page.getByRole('table').getByText('Sent initial email')).toBeVisible()
   await expect(page.getByRole('table').getByText('Not scheduled')).toBeVisible()
+  await expect(page.getByRole('table').getByText(shortDateTime(leadDetail.nextOpenFollowUp?.dueAt))).toBeVisible()
+  await expect(page.getByRole('table').getByText('Open')).toBeVisible()
   await expect(page.locator('[data-slot="sheet-content"]')).toHaveCount(0)
   await expect(page.getByText('Activity Timeline')).toHaveCount(0)
 })
@@ -156,7 +159,7 @@ test('givenDashboardUrlHasStateWhenPageLoadsThenInboxAndDetailStateAreRestored',
   const api = await installApiMocks(page)
   await page.goto(`/?external=keep&status=NEW&sourceCode=WEB&page=1&leadId=${leadDetail.id}`)
 
-  await expect(page.getByRole('heading', { name: 'Lead Inbox' })).toBeVisible()
+  await expect(page.locator('main h1')).toHaveText('Lead Inbox')
   await expect(page.getByRole('dialog', { name: 'Lead detail' })).toBeVisible()
   await expect(page.getByText('Activity Timeline')).toBeVisible()
   await expect.poll(() => latestLeadParam(api, 'status')).toBe('NEW')
@@ -258,7 +261,7 @@ test('givenMobileViewportWhenDashboardLoadsThenNoDeadMenuControlIsShown', async 
   await expect(page.getByRole('heading', { name: 'Lead Inbox' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Open menu' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Pipeline' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Follow-ups' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Follow-ups', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Settings' })).toHaveCount(0)
 })
 
@@ -634,6 +637,7 @@ const jordanLead: LeadSummaryResponse = {
     registrationNumber: 'KL24 JOR',
   },
   lastActivity: null,
+  nextOpenFollowUp: null,
   nextFollowUpAt: null,
 }
 

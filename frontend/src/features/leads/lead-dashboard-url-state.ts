@@ -27,6 +27,7 @@ const DASHBOARD_PARAM_NAMES = [
   'sourceCode',
   'campaignId',
   'assignedUserId',
+  'followUpDue',
   'q',
   'page',
   'leadId',
@@ -103,6 +104,7 @@ export function parseLeadDashboardState(search: string): LeadDashboardUrlState {
   const sourceCode = nonBlankParam(params.get('sourceCode'))
   const campaignId = nonBlankParam(params.get('campaignId'))
   const assignedUserId = nonBlankParam(params.get('assignedUserId'))
+  const followUpDue = booleanParam(params.get('followUpDue'))
   const q = nonBlankParam(params.get('q'))
   const leadId = nonBlankParam(params.get('leadId'))
 
@@ -112,6 +114,7 @@ export function parseLeadDashboardState(search: string): LeadDashboardUrlState {
       ...(sourceCode ? { sourceCode } : {}),
       ...(campaignId ? { campaignId } : {}),
       ...(assignedUserId ? { assignedUserId } : {}),
+      ...(followUpDue ? { followUpDue } : {}),
       ...(q ? { q } : {}),
       page: pageParam(params.get('page')),
       limit: DEFAULT_LEAD_FILTERS.limit,
@@ -140,6 +143,9 @@ export function serializeLeadDashboardState(
   }
   if (normalized.filters.assignedUserId) {
     params.set('assignedUserId', normalized.filters.assignedUserId)
+  }
+  if (normalized.filters.followUpDue) {
+    params.set('followUpDue', 'true')
   }
   if (normalized.filters.q) {
     params.set('q', normalized.filters.q)
@@ -170,6 +176,7 @@ function normalizeLeadFilters(filters: LeadFilters): LeadFilters {
   const sourceCode = nonBlankParam(filters.sourceCode)
   const campaignId = nonBlankParam(filters.campaignId)
   const assignedUserId = nonBlankParam(filters.assignedUserId)
+  const followUpDue = Boolean(filters.followUpDue)
   const q = nonBlankParam(filters.q)
 
   return {
@@ -177,6 +184,7 @@ function normalizeLeadFilters(filters: LeadFilters): LeadFilters {
     ...(sourceCode ? { sourceCode } : {}),
     ...(campaignId ? { campaignId } : {}),
     ...(assignedUserId ? { assignedUserId } : {}),
+    ...(followUpDue ? { followUpDue } : {}),
     ...(q ? { q } : {}),
     page: Number.isInteger(filters.page) && filters.page > 0 ? filters.page : 0,
     limit: DEFAULT_LEAD_FILTERS.limit,
@@ -193,6 +201,7 @@ function shouldPushFilterChange(current: LeadFilters, next: LeadFilters) {
     normalizedCurrent.sourceCode === normalizedNext.sourceCode &&
     normalizedCurrent.campaignId === normalizedNext.campaignId &&
     normalizedCurrent.assignedUserId === normalizedNext.assignedUserId &&
+    normalizedCurrent.followUpDue === normalizedNext.followUpDue &&
     normalizedCurrent.q === normalizedNext.q
   )
 }
@@ -235,6 +244,7 @@ function leadFiltersEqual(first: LeadFilters, second: LeadFilters) {
     normalizedFirst.sourceCode === normalizedSecond.sourceCode &&
     normalizedFirst.campaignId === normalizedSecond.campaignId &&
     normalizedFirst.assignedUserId === normalizedSecond.assignedUserId &&
+    normalizedFirst.followUpDue === normalizedSecond.followUpDue &&
     normalizedFirst.q === normalizedSecond.q &&
     normalizedFirst.page === normalizedSecond.page &&
     normalizedFirst.limit === normalizedSecond.limit
@@ -249,6 +259,10 @@ function leadStatusParam(value?: string | null): LeadStatus | undefined {
 
 function nonBlankParam(value?: string | null) {
   return value && value.trim() ? value : undefined
+}
+
+function booleanParam(value?: string | null) {
+  return value === 'true'
 }
 
 function pageParam(value: string | null) {

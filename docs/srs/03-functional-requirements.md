@@ -8,7 +8,7 @@ Acceptance criteria:
 
 - Given authenticated salesperson A has assigned leads, when they call `GET /api/v1/leads`, then only dealership-visible assigned leads are returned by default.
 - Given a manager has dealership leads, when they call `GET /api/v1/leads`, then all leads for that dealership are returned.
-- Given filters are provided for status, source, campaign, assigned user, or search text, when the inbox endpoint is called, then the paged response reflects those filters.
+- Given filters are provided for status, source, campaign, assigned user, due follow-up, or search text, when the inbox endpoint is called, then the paged response reflects those filters.
 
 ## FR-002 Lead Detail And Activity Timeline
 
@@ -16,7 +16,7 @@ The system shall expose complete lead details at `GET /api/v1/leads/{leadId}`.
 
 Acceptance criteria:
 
-- Given a lead exists with customer, vehicle, source, campaign, assignment, and activities, when an authorized user calls `GET /api/v1/leads/{leadId}`, then the response contains all lead details and a chronological activity log.
+- Given a lead exists with customer, vehicle, source, campaign, assignment, activities, and follow-up tasks, when an authorized user calls `GET /api/v1/leads/{leadId}`, then the response contains all lead details, follow-ups with open tasks first, and a chronological activity log.
 - Given activities share the same `occurred_at`, when the detail response is built, then activities are ordered by `occurred_at` then `created_at`.
 - Given a user from another dealership requests the lead, when authorization is checked, then the API returns `403` with `requestId`.
 
@@ -27,6 +27,9 @@ The system shall persist follow-up activities at `POST /api/v1/leads/{leadId}/ac
 Acceptance criteria:
 
 - Given an authorized user submits a valid activity, when `POST /api/v1/leads/{leadId}/activities` is called, then a new activity is persisted with actor, type, summary, notes, timestamps, and optional next follow-up date.
+- Given an authorized user submits `nextFollowUpAt`, when the activity is logged, then an `OPEN` follow-up task is created from that activity.
+- Given an authorized user submits `completedFollowUpId`, when the activity is logged, then that open follow-up is completed with the activity as evidence.
+- Given a completed follow-up is submitted again, when validation runs, then the API returns `409`.
 - Given an invalid activity type or blank summary is submitted, when validation runs, then the API returns `400` with a validation error and `requestId`.
 - Given the activity is created, when the lead detail is fetched, then the activity appears in chronological order.
 - Given a lead status changes, when the lead detail is fetched, then the timeline includes a `STATUS_CHANGE` activity with actor, previous status, new status, and optional reason.

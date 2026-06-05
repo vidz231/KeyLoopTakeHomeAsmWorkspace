@@ -11,9 +11,11 @@ erDiagram
     VEHICLE ||--o{ LEAD : concerns
     CAMPAIGN ||--o{ LEAD : attributes
     LEAD ||--o{ LEAD_ACTIVITY : has
+    LEAD ||--o{ LEAD_FOLLOW_UP : schedules
     LEAD ||--o{ LEAD_ASSIGNMENT : assigned_by
     LEAD ||--o{ NOTIFICATION : triggers
     APP_USER ||--o{ LEAD_ACTIVITY : logs
+    APP_USER ||--o{ LEAD_FOLLOW_UP : completes
     APP_USER ||--o{ LEAD_ASSIGNMENT : receives
     APP_USER ||--o{ NOTIFICATION : receives
     APP_USER ||--o{ NOTIFICATION : acts_in
@@ -32,6 +34,7 @@ erDiagram
 | `leads` | Core sales lead | `id uuid pk`, dealership/customer/vehicle/source/campaign FKs, `status`, `priority`, `inquiry_message`, `received_at`, audit timestamps |
 | `lead_assignments` | Assignment history | `id uuid pk`, `lead_id fk`, `assigned_to_user_id fk`, `assigned_by_user_id fk`, `assigned_at`, `ended_at` |
 | `lead_activities` | Follow-up and status audit log | `id uuid pk`, `lead_id fk`, `actor_user_id fk`, `type`, `summary`, `notes`, `occurred_at`, `next_follow_up_at`, `previous_status`, `new_status`, `created_at` |
+| `lead_follow_ups` | Follow-up task queue | `id uuid pk`, `lead_id fk`, `created_from_activity_id fk`, `completion_activity_id fk`, `due_at`, `status`, `completed_by_user_id fk`, `completed_at`, audit timestamps |
 | `notifications` | Persistent lead status notifications | `id uuid pk`, `recipient_user_id fk`, `lead_id fk`, `actor_user_id fk`, `type`, `payload jsonb`, `created_at`, `read_at`, `expires_at` |
 
 ## Normalization Notes
@@ -39,4 +42,5 @@ erDiagram
 - Customer, vehicle, campaign, and source are separated from leads to avoid repeating groups and to support future reporting.
 - Assignment is modeled as a history table rather than a column on `leads`, so reassignment is auditable.
 - Activity is append-only in the v1 API. This keeps follow-up history reliable and easy to reason about.
+- Follow-up tasks are separated from activity history so due queue state and completion can change without mutating timeline rows.
 - Notification payloads use JSONB for event-specific display metadata while retaining relational links to the recipient, actor, and lead for ownership and cleanup rules.

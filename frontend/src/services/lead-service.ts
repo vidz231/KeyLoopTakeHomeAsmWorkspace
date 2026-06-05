@@ -30,6 +30,7 @@ function leadSearchParams(filters: LeadFilters) {
     sourceCode: filters.sourceCode,
     campaignId: filters.campaignId,
     assignedUserId: filters.assignedUserId,
+    followUpDue: filters.followUpDue ? 'true' : undefined,
   }
 }
 

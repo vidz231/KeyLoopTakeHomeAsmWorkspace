@@ -34,4 +34,24 @@ describe('LeadFiltersBar', () => {
 
     expect(screen.getByRole('button', { name: 'Clear filters' })).toBeDisabled()
   })
+
+  it('shouldApplyFollowUpDueFilterWhenDueCheckboxClicked', async () => {
+    const onChange = vi.fn()
+    render(
+      <LeadFiltersBar
+        filters={{ page: 2, limit: 10 }}
+        referenceData={referenceData}
+        onChange={onChange}
+        onClearFilters={vi.fn()}
+      />,
+    )
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Due follow-ups' }))
+
+    expect(onChange).toHaveBeenCalledWith({
+      page: 0,
+      limit: 10,
+      followUpDue: true,
+    })
+  })
 })

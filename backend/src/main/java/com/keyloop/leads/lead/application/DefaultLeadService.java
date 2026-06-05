@@ -9,6 +9,7 @@ import com.keyloop.leads.lead.application.contract.LeadContracts.UpdateLeadStatu
 import com.keyloop.leads.lead.application.port.CampaignPort;
 import com.keyloop.leads.lead.application.port.CustomerPort;
 import com.keyloop.leads.lead.application.port.LeadActivityPort;
+import com.keyloop.leads.lead.application.port.LeadFollowUpPort;
 import com.keyloop.leads.lead.application.port.LeadPort;
 import com.keyloop.leads.lead.application.port.LeadPort.LeadDashboardCounts;
 import com.keyloop.leads.lead.application.port.LeadSourcePort;
@@ -18,6 +19,7 @@ import com.keyloop.leads.lead.domain.Campaign;
 import com.keyloop.leads.lead.domain.Customer;
 import com.keyloop.leads.lead.domain.Lead;
 import com.keyloop.leads.lead.domain.LeadActivity;
+import com.keyloop.leads.lead.domain.LeadFollowUp;
 import com.keyloop.leads.lead.domain.LeadPriority;
 import com.keyloop.leads.lead.domain.LeadSource;
 import com.keyloop.leads.lead.domain.LeadStatus;
@@ -53,6 +55,7 @@ public class DefaultLeadService implements LeadService {
     private final LeadSourcePort leadSourcePort;
     private final CampaignPort campaignPort;
     private final LeadActivityPort leadActivityPort;
+    private final LeadFollowUpPort leadFollowUpPort;
     private final LeadResponseMapper mapper;
     private final LeadStatusNotificationService leadStatusNotificationService;
     private final LeadRealtimeService leadRealtimeService;
@@ -67,6 +70,7 @@ public class DefaultLeadService implements LeadService {
         LeadSourcePort leadSourcePort,
         CampaignPort campaignPort,
         LeadActivityPort leadActivityPort,
+        LeadFollowUpPort leadFollowUpPort,
         LeadResponseMapper mapper,
         LeadStatusNotificationService leadStatusNotificationService,
         LeadRealtimeService leadRealtimeService,
@@ -80,6 +84,7 @@ public class DefaultLeadService implements LeadService {
         this.leadSourcePort = leadSourcePort;
         this.campaignPort = campaignPort;
         this.leadActivityPort = leadActivityPort;
+        this.leadFollowUpPort = leadFollowUpPort;
         this.mapper = mapper;
         this.leadStatusNotificationService = leadStatusNotificationService;
         this.leadRealtimeService = leadRealtimeService;
@@ -94,6 +99,7 @@ public class DefaultLeadService implements LeadService {
         String sourceCode,
         UUID campaignId,
         UUID assignedUserId,
+        boolean followUpDue,
         String search,
         int page,
         int limit
@@ -104,6 +110,7 @@ public class DefaultLeadService implements LeadService {
         int safePage = Math.max(page, 0);
         int safeLimit = Math.max(1, Math.min(limit, 100));
         boolean assignedOnly = user.getRole() == UserRole.SALES;
+        Instant now = Instant.now();
         Page<Lead> result = leadPort.searchInbox(
             user.getDealership().getId(),
             user.getId(),
@@ -112,6 +119,8 @@ public class DefaultLeadService implements LeadService {
             normalizeSourceCode(sourceCode),
             campaignId,
             assignedUserId,
+            followUpDue,
+            now,
             normalizeSearch(search),
             PageRequest.of(safePage, safeLimit, Sort.by(Sort.Direction.DESC, "receivedAt"))
         );
@@ -139,7 +148,11 @@ public class DefaultLeadService implements LeadService {
         AppUser user = authenticatedUserService.currentUser(authentication);
         Lead lead = lead(leadId);
         require(leadAccessPolicy.canReadLead(user, lead));
-        return mapper.detail(lead, leadActivityPort.findTimelineByLeadId(leadId));
+        return mapper.detail(
+            lead,
+            leadActivityPort.findTimelineByLeadId(leadId),
+            leadFollowUpPort.findByLeadIdForDetail(leadId)
+        );
     }
 
     @Override
@@ -175,7 +188,11 @@ public class DefaultLeadService implements LeadService {
             CidLogContext.currentRequestId()
         );
         leadRealtimeService.publishLeadCreated(lead);
-        return mapper.detail(lead, leadActivityPort.findTimelineByLeadId(lead.getId()));
+        return mapper.detail(
+            lead,
+            leadActivityPort.findTimelineByLeadId(lead.getId()),
+            leadFollowUpPort.findByLeadIdForDetail(lead.getId())
+        );
     }
 
     @Override
@@ -192,7 +209,11 @@ public class DefaultLeadService implements LeadService {
                 lead.getStatus(),
                 CidLogContext.currentRequestId()
             );
-            return mapper.detail(lead, leadActivityPort.findTimelineByLeadId(leadId));
+            return mapper.detail(
+                lead,
+                leadActivityPort.findTimelineByLeadId(leadId),
+                leadFollowUpPort.findByLeadIdForDetail(leadId)
+            );
         }
         if (!leadStatusTransitionPolicy.canTransition(previousStatus, command.status())) {
             throw new ResponseStatusException(
@@ -219,7 +240,11 @@ public class DefaultLeadService implements LeadService {
             CidLogContext.currentRequestId()
         );
         leadRealtimeService.publishStatusChanged(lead, previousStatus, command.status());
-        return mapper.detail(lead, leadActivityPort.findTimelineByLeadId(leadId));
+        return mapper.detail(
+            lead,
+            leadActivityPort.findTimelineByLeadId(leadId),
+            leadFollowUpPort.findByLeadIdForDetail(leadId)
+        );
     }
 
     @Override
@@ -295,15 +320,8 @@ public class DefaultLeadService implements LeadService {
     private LeadSummaryResponse summary(Lead lead) {
         List<LeadActivity> timeline = leadActivityPort.findTimelineByLeadId(lead.getId());
         LeadActivity lastActivity = timeline.isEmpty() ? null : timeline.get(timeline.size() - 1);
-        return mapper.summary(lead, lastActivity, nextFollowUpAt(timeline));
-    }
-
-    private Instant nextFollowUpAt(List<LeadActivity> timeline) {
-        return timeline.stream()
-            .map(LeadActivity::getNextFollowUpAt)
-            .filter(instant -> instant != null)
-            .min(Instant::compareTo)
-            .orElse(null);
+        LeadFollowUp nextOpenFollowUp = leadFollowUpPort.findNextOpenByLeadId(lead.getId()).orElse(null);
+        return mapper.summary(lead, lastActivity, nextOpenFollowUp);
     }
 
     private void require(boolean allowed) {

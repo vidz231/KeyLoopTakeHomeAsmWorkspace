@@ -3,11 +3,12 @@ package com.keyloop.leads.lead.application;
 import com.keyloop.leads.lead.application.contract.LeadContracts.LeadActivityResponse;
 import com.keyloop.leads.lead.application.contract.LeadContracts.LeadAssignmentResponse;
 import com.keyloop.leads.lead.application.contract.LeadContracts.LeadDetailResponse;
+import com.keyloop.leads.lead.application.contract.LeadContracts.LeadFollowUpResponse;
 import com.keyloop.leads.lead.application.contract.LeadContracts.LeadSummaryResponse;
 import com.keyloop.leads.lead.domain.Lead;
 import com.keyloop.leads.lead.domain.LeadActivity;
 import com.keyloop.leads.lead.domain.LeadAssignment;
-import java.time.Instant;
+import com.keyloop.leads.lead.domain.LeadFollowUp;
 import java.util.Comparator;
 import java.util.List;
 import org.mapstruct.Mapper;
@@ -19,16 +20,22 @@ public interface LeadResponseMapper {
 
     @Mapping(target = "activeAssignment", source = "lead", qualifiedByName = "activeAssignment")
     @Mapping(target = "id", source = "lead.id")
+    @Mapping(target = "status", source = "lead.status")
+    @Mapping(target = "priority", source = "lead.priority")
     @Mapping(target = "createdAt", source = "lead.createdAt")
+    @Mapping(target = "updatedAt", source = "lead.updatedAt")
     @Mapping(target = "lastActivity", source = "lastActivity")
-    @Mapping(target = "nextFollowUpAt", source = "nextFollowUpAt")
-    LeadSummaryResponse summary(Lead lead, LeadActivity lastActivity, Instant nextFollowUpAt);
+    @Mapping(target = "nextOpenFollowUp", source = "nextOpenFollowUp")
+    @Mapping(target = "nextFollowUpAt", expression = "java(nextFollowUpAt(nextOpenFollowUp))")
+    LeadSummaryResponse summary(Lead lead, LeadActivity lastActivity, LeadFollowUp nextOpenFollowUp);
 
     @Mapping(target = "activeAssignment", source = "lead", qualifiedByName = "activeAssignment")
     @Mapping(target = "activities", source = "activities")
+    @Mapping(target = "followUps", source = "followUps")
     @Mapping(target = "lastActivity", expression = "java(lastActivity(activities))")
-    @Mapping(target = "nextFollowUpAt", expression = "java(nextFollowUpAt(activities))")
-    LeadDetailResponse detail(Lead lead, List<LeadActivity> activities);
+    @Mapping(target = "nextOpenFollowUp", expression = "java(nextOpenFollowUp(followUps))")
+    @Mapping(target = "nextFollowUpAt", expression = "java(nextFollowUpAt(nextOpenFollowUp(followUps)))")
+    LeadDetailResponse detail(Lead lead, List<LeadActivity> activities, List<LeadFollowUp> followUps);
 
     @Mapping(target = "assignedToUserId", source = "assignedTo.id")
     @Mapping(target = "assignedToDisplayName", source = "assignedTo.displayName")
@@ -39,6 +46,13 @@ public interface LeadResponseMapper {
     @Mapping(target = "actorUserId", source = "actor.id")
     @Mapping(target = "actorDisplayName", source = "actor.displayName")
     LeadActivityResponse activity(LeadActivity activity);
+
+    @Mapping(target = "leadId", source = "lead.id")
+    @Mapping(target = "createdFromActivityId", source = "createdFromActivity.id")
+    @Mapping(target = "completionActivityId", source = "completionActivity.id")
+    @Mapping(target = "completedByUserId", source = "completedBy.id")
+    @Mapping(target = "completedByDisplayName", source = "completedBy.displayName")
+    LeadFollowUpResponse followUp(LeadFollowUp followUp);
 
     @Named("activeAssignment")
     default LeadAssignmentResponse activeAssignment(Lead lead) {
@@ -59,14 +73,22 @@ public interface LeadResponseMapper {
         return activity(activities.get(activities.size() - 1));
     }
 
-    default Instant nextFollowUpAt(List<LeadActivity> activities) {
-        if (activities == null) {
+    default LeadFollowUpResponse nextOpenFollowUp(List<LeadFollowUp> followUps) {
+        if (followUps == null) {
             return null;
         }
-        return activities.stream()
-            .map(LeadActivity::getNextFollowUpAt)
-            .filter(instant -> instant != null)
-            .min(Comparator.naturalOrder())
+        return followUps.stream()
+            .filter(followUp -> followUp.getCompletedAt() == null)
+            .min(Comparator.comparing(LeadFollowUp::getDueAt))
+            .map(this::followUp)
             .orElse(null);
+    }
+
+    default java.time.Instant nextFollowUpAt(LeadFollowUp followUp) {
+        return followUp == null ? null : followUp.getDueAt();
+    }
+
+    default java.time.Instant nextFollowUpAt(LeadFollowUpResponse followUp) {
+        return followUp == null ? null : followUp.dueAt();
     }
 }

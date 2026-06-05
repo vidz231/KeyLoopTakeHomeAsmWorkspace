@@ -63,7 +63,8 @@ public final class LeadApiDtos {
         @NotBlank @Size(max = 220) String summary,
         @Size(max = 2000) String notes,
         Instant occurredAt,
-        Instant nextFollowUpAt
+        Instant nextFollowUpAt,
+        UUID completedFollowUpId
     ) {
     }
 }

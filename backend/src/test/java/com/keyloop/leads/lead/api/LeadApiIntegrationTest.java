@@ -204,6 +204,222 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void givenActivityWithNextFollowUpWhenPostedThenOpenFollowUpIsReturnedInLeadDetail() throws Exception {
+        String dueAt = Instant.now().plus(Duration.ofDays(1)).toString();
+        MvcResult createResult = mockMvc.perform(post("/api/v1/leads")
+                .header(HttpHeaders.AUTHORIZATION, bearer(WEBSITE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "customer": {
+                        "firstName": "Follow",
+                        "lastName": "Detail",
+                        "email": "follow.detail@example.com"
+                      },
+                      "vehicle": {
+                        "vin": "FUP00000000000001",
+                        "make": "BMW",
+                        "model": "i5"
+                      },
+                      "sourceCode": "WEB"
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andReturn();
+        String leadId = JsonPath.read(createResult.getResponse().getContentAsString(), "$.data.id");
+
+        MvcResult activityResult = mockMvc.perform(post("/api/v1/leads/{leadId}/activities", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "type": "EMAIL",
+                      "summary": "Scheduled detail follow-up",
+                      "occurredAt": "2026-05-29T09:30:00Z",
+                      "nextFollowUpAt": "%s"
+                    }
+                    """.formatted(dueAt)))
+            .andExpect(status().isOk())
+            .andReturn();
+        String activityId = JsonPath.read(activityResult.getResponse().getContentAsString(), "$.data.id");
+
+        mockMvc.perform(get("/api/v1/leads/{leadId}", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.followUps[0].status").value("OPEN"))
+            .andExpect(jsonPath("$.data.followUps[0].dueAt").value(dueAt))
+            .andExpect(jsonPath("$.data.followUps[0].createdFromActivityId").value(activityId))
+            .andExpect(jsonPath("$.data.nextOpenFollowUp.dueAt").value(dueAt))
+            .andExpect(jsonPath("$.data.nextFollowUpAt").value(dueAt));
+    }
+
+    @Test
+    void givenOpenFollowUpDueWhenInboxFilteredThenLeadIsReturnedAndSummaryCountMatches() throws Exception {
+        String dueAt = Instant.now().minus(Duration.ofHours(1)).toString();
+        mockMvc.perform(post("/api/v1/leads/{leadId}/activities", LEAD_ASSIGNED_TO_BOB)
+                .header(HttpHeaders.AUTHORIZATION, bearer(BOB))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "type": "CALL",
+                      "summary": "Scheduled due queue follow-up",
+                      "occurredAt": "2026-05-29T09:30:00Z",
+                      "nextFollowUpAt": "%s"
+                    }
+                    """.formatted(dueAt)))
+            .andExpect(status().isOk());
+
+        MvcResult dueInboxResult = mockMvc.perform(get("/api/v1/leads")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .param("followUpDue", "true"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.items[*].id", hasItem(LEAD_ASSIGNED_TO_BOB)))
+            .andExpect(jsonPath("$.data.items[*].nextOpenFollowUp.status", hasItem("OPEN")))
+            .andReturn();
+        int dueInboxTotal = JsonPath.read(dueInboxResult.getResponse().getContentAsString(), "$.data.totalItems");
+
+        mockMvc.perform(get("/api/v1/leads/dashboard-summary")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.followUpsDue").value(dueInboxTotal));
+    }
+
+    @Test
+    void givenOpenFollowUpWhenCompletedByLoggedActivityThenTaskIsCompletedAndTimelineContainsActivity() throws Exception {
+        String dueAt = Instant.now().minus(Duration.ofHours(1)).toString();
+        mockMvc.perform(post("/api/v1/leads/{leadId}/activities", LEAD_UNASSIGNED)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "type": "EMAIL",
+                      "summary": "Scheduled completion follow-up",
+                      "occurredAt": "2026-05-29T09:30:00Z",
+                      "nextFollowUpAt": "%s"
+                    }
+                    """.formatted(dueAt)))
+            .andExpect(status().isOk());
+        MvcResult detailBeforeCompletion = mockMvc.perform(get("/api/v1/leads/{leadId}", LEAD_UNASSIGNED)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andReturn();
+        String followUpId = JsonPath.read(detailBeforeCompletion.getResponse().getContentAsString(), "$.data.nextOpenFollowUp.id");
+
+        mockMvc.perform(post("/api/v1/leads/{leadId}/activities", LEAD_UNASSIGNED)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "type": "CALL",
+                      "summary": "Completed due follow-up call",
+                      "notes": "Customer confirmed appointment.",
+                      "occurredAt": "2026-05-30T09:00:00Z",
+                      "completedFollowUpId": "%s"
+                    }
+                    """.formatted(followUpId)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.summary").value("Completed due follow-up call"));
+
+        mockMvc.perform(get("/api/v1/leads/{leadId}", LEAD_UNASSIGNED)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.followUps[*].status", hasItem("COMPLETED")))
+            .andExpect(jsonPath("$.data.followUps[*].completedByUserId", hasItem(MIA_MANAGER)))
+            .andExpect(jsonPath("$.data.activities[*].summary", hasItem("Completed due follow-up call")));
+    }
+
+    @Test
+    void givenOpenFollowUpWhenCompletedWithNextFollowUpThenOldTaskIsCompletedAndNewTaskIsOpen() throws Exception {
+        String dueAt = Instant.now().minus(Duration.ofHours(1)).toString();
+        String nextDueAt = Instant.now().plus(Duration.ofDays(2)).toString();
+        MvcResult createResult = mockMvc.perform(post("/api/v1/leads")
+                .header(HttpHeaders.AUTHORIZATION, bearer(WEBSITE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "customer": {
+                        "firstName": "Chained",
+                        "lastName": "Followup",
+                        "email": "chained.followup@example.com"
+                      },
+                      "vehicle": {
+                        "vin": "FUP00000000000002",
+                        "make": "Audi",
+                        "model": "Q4 e-tron"
+                      },
+                      "sourceCode": "WEB"
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andReturn();
+        String leadId = JsonPath.read(createResult.getResponse().getContentAsString(), "$.data.id");
+        mockMvc.perform(post("/api/v1/leads/{leadId}/activities", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "type": "EMAIL",
+                      "summary": "Scheduled chained follow-up",
+                      "occurredAt": "2026-05-29T09:30:00Z",
+                      "nextFollowUpAt": "%s"
+                    }
+                    """.formatted(dueAt)))
+            .andExpect(status().isOk());
+        MvcResult detailBeforeCompletion = mockMvc.perform(get("/api/v1/leads/{leadId}", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andReturn();
+        String followUpId = JsonPath.read(detailBeforeCompletion.getResponse().getContentAsString(), "$.data.nextOpenFollowUp.id");
+
+        mockMvc.perform(post("/api/v1/leads/{leadId}/activities", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "type": "CALL",
+                      "summary": "Completed chained follow-up call",
+                      "occurredAt": "2026-05-30T09:00:00Z",
+                      "completedFollowUpId": "%s",
+                      "nextFollowUpAt": "%s"
+                    }
+                    """.formatted(followUpId, nextDueAt)))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/leads/{leadId}", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.followUps[0].status").value("OPEN"))
+            .andExpect(jsonPath("$.data.followUps[0].dueAt").value(nextDueAt))
+            .andExpect(jsonPath("$.data.followUps[1].status").value("COMPLETED"))
+            .andExpect(jsonPath("$.data.followUps[1].completedAt").value("2026-05-30T09:00:00Z"))
+            .andExpect(jsonPath("$.data.nextOpenFollowUp.dueAt").value(nextDueAt))
+            .andExpect(jsonPath("$.data.activities[*].summary", hasItem("Completed chained follow-up call")));
+    }
+
+    @Test
+    void givenSalespersonRequestsDueFollowUpsWhenLeadIsNotAssignedThenLeadIsNotReturned() throws Exception {
+        String dueAt = Instant.now().minus(Duration.ofHours(1)).toString();
+        mockMvc.perform(post("/api/v1/leads/{leadId}/activities", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "type": "NOTE",
+                      "summary": "Alice-only due follow-up",
+                      "occurredAt": "2026-05-29T09:30:00Z",
+                      "nextFollowUpAt": "%s"
+                    }
+                    """.formatted(dueAt)))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/leads")
+                .header(HttpHeaders.AUTHORIZATION, bearer(BOB))
+                .param("followUpDue", "true"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.items[*].id", not(hasItem(LEAD_ASSIGNED_TO_ALICE))));
+    }
+
+    @Test
     void givenUnauthorizedUserWhenAccessingOtherDealershipLeadThenForbiddenReturnedWithRequestId() throws Exception {
         mockMvc.perform(get("/api/v1/leads/{leadId}", LEAD_ASSIGNED_TO_ALICE)
                 .header(HttpHeaders.AUTHORIZATION, bearer(OUTSIDE_SALES))

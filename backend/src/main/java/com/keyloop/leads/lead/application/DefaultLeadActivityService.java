@@ -3,10 +3,13 @@ package com.keyloop.leads.lead.application;
 import com.keyloop.leads.lead.application.contract.LeadContracts.CreateLeadActivityCommand;
 import com.keyloop.leads.lead.application.contract.LeadContracts.LeadActivityResponse;
 import com.keyloop.leads.lead.application.port.LeadActivityPort;
+import com.keyloop.leads.lead.application.port.LeadFollowUpPort;
 import com.keyloop.leads.lead.application.port.LeadPort;
 import com.keyloop.leads.lead.domain.AppUser;
 import com.keyloop.leads.lead.domain.Lead;
 import com.keyloop.leads.lead.domain.LeadActivity;
+import com.keyloop.leads.lead.domain.LeadFollowUp;
+import com.keyloop.leads.lead.domain.LeadFollowUpStatus;
 import com.keyloop.leads.shared.logging.CidLogContext;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -26,6 +29,7 @@ public class DefaultLeadActivityService implements LeadActivityService {
     private final LeadAccessPolicy leadAccessPolicy;
     private final LeadPort leadPort;
     private final LeadActivityPort leadActivityPort;
+    private final LeadFollowUpPort leadFollowUpPort;
     private final LeadResponseMapper mapper;
     private final LeadRealtimeService leadRealtimeService;
 
@@ -34,6 +38,7 @@ public class DefaultLeadActivityService implements LeadActivityService {
         LeadAccessPolicy leadAccessPolicy,
         LeadPort leadPort,
         LeadActivityPort leadActivityPort,
+        LeadFollowUpPort leadFollowUpPort,
         LeadResponseMapper mapper,
         LeadRealtimeService leadRealtimeService
     ) {
@@ -41,6 +46,7 @@ public class DefaultLeadActivityService implements LeadActivityService {
         this.leadAccessPolicy = leadAccessPolicy;
         this.leadPort = leadPort;
         this.leadActivityPort = leadActivityPort;
+        this.leadFollowUpPort = leadFollowUpPort;
         this.mapper = mapper;
         this.leadRealtimeService = leadRealtimeService;
     }
@@ -54,6 +60,9 @@ public class DefaultLeadActivityService implements LeadActivityService {
         if (!leadAccessPolicy.canLogActivity(user, lead)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
         }
+        LeadFollowUp completedFollowUp = command.completedFollowUpId() == null
+            ? null
+            : followUpForCompletion(command.completedFollowUpId(), lead);
 
         LeadActivity activity = leadActivityPort.save(new LeadActivity(
             lead,
@@ -64,6 +73,13 @@ public class DefaultLeadActivityService implements LeadActivityService {
             command.occurredAt(),
             command.nextFollowUpAt()
         ));
+        if (completedFollowUp != null) {
+            completedFollowUp.complete(user, activity, activity.getOccurredAt());
+            leadFollowUpPort.save(completedFollowUp);
+        }
+        if (command.nextFollowUpAt() != null) {
+            leadFollowUpPort.save(new LeadFollowUp(lead, activity, command.nextFollowUpAt()));
+        }
         lead.touchLead();
         leadPort.save(lead);
 
@@ -77,5 +93,17 @@ public class DefaultLeadActivityService implements LeadActivityService {
         );
         leadRealtimeService.publishActivityLogged(lead);
         return mapper.activity(activity);
+    }
+
+    private LeadFollowUp followUpForCompletion(UUID followUpId, Lead lead) {
+        LeadFollowUp followUp = leadFollowUpPort.findById(followUpId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Follow-up not found"));
+        if (!followUp.getLead().getId().equals(lead.getId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Follow-up not found");
+        }
+        if (followUp.getStatus() != LeadFollowUpStatus.OPEN) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Follow-up already completed");
+        }
+        return followUp;
     }
 }

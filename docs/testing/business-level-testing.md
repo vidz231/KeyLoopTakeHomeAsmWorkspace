@@ -31,6 +31,7 @@ Acceptance criteria:
 - Given the salesperson updates status through a valid funnel transition with an optional reason and logs an activity, when lead detail is fetched, then status, status-change audit evidence, and timeline evidence match the REST contract.
 - Given the salesperson skips the funnel, moves backwards, or reopens a closed lead, when the API validates the status transition, then it returns `400` and keeps the previous status.
 - Given the salesperson updates status, when eligible staff open notifications later, then persisted unread status-change notifications are visible and can be marked read.
+- Given the salesperson schedules and completes follow-up work through activity logging, when due queues and detail are fetched, then open/completed follow-up task state matches the activity evidence.
 
 ### RBAC And Error Acceptance
 
@@ -46,9 +47,9 @@ Acceptance criteria:
 
 | Requirement | Business scenario | Actor | Endpoint or component | Automated evidence |
 |---|---|---|---|---|
-| FR-001 Lead Inbox | Assigned salesperson and dealership manager inbox visibility; filtered inbox contract; last activity and next follow-up scan fields | Sales, Manager | `GET /api/v1/leads` | `givenAssignedLeadWhenSalespersonRequestsInboxThenLeadIsReturned`, `givenDealershipLeadWhenManagerRequestsInboxThenAllDealershipLeadsAreReturned`, `givenLeadActivitiesWhenInboxLoadedThenLastActivityAndNextFollowUpAreReturned`, `givenInboxFiltersWhenAppliedThenPagedResponseMatchesRestContract`, `shouldReturnAssignedLeadsWhenSalespersonRequestsInbox`, `shouldReturnDealershipLeadsWhenManagerRequestsInbox` |
-| FR-002 Lead Detail And Activity Timeline | Authorized detail includes aggregate, chronological activities, status-change audit rows, and cross-dealership denial includes `requestId` | Sales, Manager | `GET /api/v1/leads/{leadId}` | `givenLeadWithActivitiesWhenDetailsRequestedThenActivitiesAreChronological`, `givenStatusChangeActivityWhenDetailFetchedThenPreviousAndNewStatusAreReturned`, `givenUnauthorizedUserWhenAccessingOtherDealershipLeadThenForbiddenReturnedWithRequestId`, `shouldOrderActivitiesChronologicallyWhenLeadDetailsRequested`, `shouldMapStatusChangeFieldsWhenActivityResponseBuilt`, `shouldRejectLeadAccessWhenUserOutsideDealership` |
-| FR-003 Follow-Up Activity Logging | Valid activity persists and appears in detail; invalid activity returns `400` with `requestId` | Sales, Manager, Admin | `POST /api/v1/leads/{leadId}/activities` | `givenValidActivityWhenPostedThenActivityIsPersistedAndVisibleInDetails`, `givenInvalidActivityWhenPostedThenBadRequestReturnedWithRequestId`, `givenInvalidRequestsWhenValidationRunsThenBadRequestContainsRequestId`, `shouldPersistActivityAndTouchLeadWhenValidActivityLogged` |
+| FR-001 Lead Inbox | Assigned salesperson and dealership manager inbox visibility; filtered inbox contract; last activity, next follow-up, and due follow-up queue fields | Sales, Manager | `GET /api/v1/leads` | `givenAssignedLeadWhenSalespersonRequestsInboxThenLeadIsReturned`, `givenDealershipLeadWhenManagerRequestsInboxThenAllDealershipLeadsAreReturned`, `givenLeadActivitiesWhenInboxLoadedThenLastActivityAndNextFollowUpAreReturned`, `givenOpenFollowUpDueWhenInboxFilteredThenLeadIsReturnedAndSummaryCountMatches`, `givenSalespersonRequestsDueFollowUpsWhenLeadIsNotAssignedThenLeadIsNotReturned`, `givenInboxFiltersWhenAppliedThenPagedResponseMatchesRestContract`, `shouldReturnAssignedLeadsWhenSalespersonRequestsInbox`, `shouldReturnDealershipLeadsWhenManagerRequestsInbox`, `shouldFilterDueFollowUpsWhenDueFilterRequested` |
+| FR-002 Lead Detail And Activity Timeline | Authorized detail includes aggregate, chronological activities, open/completed follow-ups, status-change audit rows, and cross-dealership denial includes `requestId` | Sales, Manager | `GET /api/v1/leads/{leadId}` | `givenLeadWithActivitiesWhenDetailsRequestedThenActivitiesAreChronological`, `givenActivityWithNextFollowUpWhenPostedThenOpenFollowUpIsReturnedInLeadDetail`, `givenStatusChangeActivityWhenDetailFetchedThenPreviousAndNewStatusAreReturned`, `givenUnauthorizedUserWhenAccessingOtherDealershipLeadThenForbiddenReturnedWithRequestId`, `shouldOrderActivitiesChronologicallyWhenLeadDetailsRequested`, `shouldMapStatusChangeFieldsWhenActivityResponseBuilt`, `shouldRejectLeadAccessWhenUserOutsideDealership` |
+| FR-003 Follow-Up Activity Logging | Valid activity persists and appears in detail; next follow-up creates an open task; completion requires activity evidence; invalid activity returns `400` and duplicate completion returns `409` | Sales, Manager, Admin | `POST /api/v1/leads/{leadId}/activities` | `givenValidActivityWhenPostedThenActivityIsPersistedAndVisibleInDetails`, `givenOpenFollowUpWhenCompletedByLoggedActivityThenTaskIsCompletedAndTimelineContainsActivity`, `givenInvalidActivityWhenPostedThenBadRequestReturnedWithRequestId`, `givenInvalidRequestsWhenValidationRunsThenBadRequestContainsRequestId`, `shouldPersistActivityAndTouchLeadWhenValidActivityLogged`, `shouldCreateOpenFollowUpWhenActivitySchedulesNextFollowUp`, `shouldCompleteOpenFollowUpWhenActivityReferencesFollowUp`, `shouldRejectFollowUpCompletionWhenFollowUpAlreadyCompleted` |
 | FR-004 Lead Assignment And Reassignment | Manager reassigns lead; salesperson assignment attempt denied; invalid target rejected | Manager, Admin, Sales | `PATCH /api/v1/leads/{leadId}/assignment` | `givenManagerAssignsLeadWhenLeadAlreadyAssignedThenPreviousAssignmentIsClosedAndNewAssignmentIsActive`, `givenSalespersonAttemptsAssignmentWhenAuthorizationRunsThenForbiddenReturned`, `givenInvalidAssignmentTargetWhenManagerAssignsLeadThenBadRequestReturnedWithRequestId`, `shouldCreateAssignmentHistoryWhenManagerAssignsLead`, `shouldRejectAssignmentWhenAssigneeIsInactiveOutsideDealershipOrMissing`, `shouldRejectAssignmentWhenAssigneeIsNotSales` |
 | FR-005 Website Lead Creation | Website lead creates CRM aggregate, reuses matching customer, and applies defaults | Website Integration, Manager, Admin | `POST /api/v1/leads` | `givenIncomingWebsiteLeadWhenCreatedThenCustomerVehicleCampaignSourceAreLinked`, `givenBusinessLeadLifecycleWhenWebsiteLeadIsCreatedAssignedWorkedAndStatusUpdatedThenResponsesMatchTechnicalDocs`, `shouldReuseExistingCustomerWhenEmailMatchesWithinDealership`, `shouldDefaultPriorityAndReceivedAtWhenCreateLeadOmitsOptionalValues`, `shouldRejectLeadCreationWhenCallerCannotCreateWebsiteLead`, `shouldRejectCrossDealershipCampaignWhenCreatingLead` |
 | FR-006 Lead Status Update | Assigned salesperson updates lead status through the sales funnel; status changes create timeline audit rows; same-status updates avoid duplicate audit noise; invalid transitions and invalid status shape return `400` with `requestId` | Sales, Manager, Admin | `PATCH /api/v1/leads/{leadId}/status` | `givenNewLeadWhenStatusChangesToContactedThenLeadIsUpdated`, `givenQualifiedLeadWhenStatusChangesDirectlyToClosedWonThenBadRequestReturnedAndStatusRemains`, `givenClosedLeadWhenStatusChangesThenBadRequestReturnedAndStatusRemains`, `givenActiveLeadWhenStatusChangesToClosedLostThenLeadIsClosedLost`, `givenSameStatusWhenStatusUpdateRunsThenNoDuplicateStatusActivityIsCreated`, `givenUnauthorizedUserWhenStatusUpdateRunsThenForbiddenReturnedAndTimelineUnchanged`, `givenBusinessLeadLifecycleWhenWebsiteLeadIsCreatedAssignedWorkedAndStatusUpdatedThenResponsesMatchTechnicalDocs`, `givenInvalidRequestsWhenValidationRunsThenBadRequestContainsRequestId`, `shouldAllowNextStatusWhenTransitionFollowsSalesFunnel`, `shouldAllowClosedLostWhenLeadIsActive`, `shouldRejectClosedWonWhenAppointmentHasNotBeenSet`, `shouldRejectStatusChangeWhenLeadIsClosed`, `shouldCreateStatusChangeActivityWhenStatusChanges`, `shouldSkipStatusChangeActivityWhenStatusIsUnchanged`, `shouldRejectStatusChangeWhenUserCannotUpdateLead` |
@@ -79,7 +80,7 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
    - Given `Mia Manager` uses `Authorization: Bearer user:20000000-0000-0000-0000-000000000003`, when she patches `/api/v1/leads/{leadId}/assignment` with Bob's salesperson ID, then the returned active assignment belongs to Bob and has no `endedAt`.
 
 3. Sales follow-up
-   - Given Bob uses `Authorization: Bearer user:20000000-0000-0000-0000-000000000002`, when he fetches detail, updates status from `NEW` to `CONTACTED` with a reason, and posts an `EMAIL` activity, then detail shows Bob's active assignment, updated status, `STATUS_CHANGE` audit row, and the new activity in the timeline.
+   - Given Bob uses `Authorization: Bearer user:20000000-0000-0000-0000-000000000002`, when he fetches detail, updates status from `NEW` to `CONTACTED` with a reason, posts an `EMAIL` activity with `nextFollowUpAt`, filters `GET /api/v1/leads?followUpDue=true`, and later completes the follow-up by logging a call with `completedFollowUpId`, then detail shows Bob's active assignment, updated status, `STATUS_CHANGE` audit row, open/completed follow-up task state, and the activities in the timeline.
 
 4. Persistent notifications
    - Given an eligible manager was offline when Bob changed status, when the manager calls `GET /api/v1/notifications?unreadOnly=false&page=0&limit=20`, then the unread notification appears with customer, vehicle, actor, and status transition payload.
@@ -151,6 +152,28 @@ flowchart TD
     Service --> Noop
     Service --> Audit --> Sheet
     Removed --> Audit
+
+    classDef removed fill:#ffd6d6,stroke:#b42318,color:#7a271a
+    classDef added fill:#dff7df,stroke:#027a48,color:#054f31
+    classDef modified fill:#fff3cd,stroke:#b54708,color:#7a2e0e
+```
+
+## Follow-Up Task Workflow Diagram
+
+```mermaid
+flowchart TD
+    PreviousActivity["Modified: next_follow_up_at on activity was only timeline metadata"]:::modified
+    PreviousDue["Modified: dashboard due count scanned historical activity timestamps"]:::modified
+    Removed["Removed: due logic based only on lead_activities.next_follow_up_at"]:::removed
+    Schedule["Added: activity logging with nextFollowUpAt creates OPEN lead_follow_ups"]:::added
+    DueQueue["Added: followUpDue inbox filter and dashboard count use OPEN tasks due now"]:::added
+    Complete["Added: completedFollowUpId completes an OPEN task through logged activity evidence"]:::added
+    Frontend["Added: summary-card clickthrough, due checkbox, follow-up list, scheduling, and completion UI"]:::added
+
+    PreviousActivity --> Schedule --> DueQueue --> Frontend
+    PreviousDue --> DueQueue
+    Schedule --> Complete --> Frontend
+    Removed -. replaced by .-> DueQueue
 
     classDef removed fill:#ffd6d6,stroke:#b42318,color:#7a271a
     classDef added fill:#dff7df,stroke:#027a48,color:#054f31

@@ -18,6 +18,7 @@ public interface LeadService {
         String sourceCode,
         UUID campaignId,
         UUID assignedUserId,
+        boolean followUpDue,
         String search,
         int page,
         int limit

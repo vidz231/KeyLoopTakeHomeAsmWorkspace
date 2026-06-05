@@ -22,6 +22,7 @@ export function hasActiveLeadFilters(filters: LeadFilters) {
       filters.sourceCode ||
       filters.campaignId ||
       filters.assignedUserId ||
+      filters.followUpDue ||
       filters.q,
   )
 }

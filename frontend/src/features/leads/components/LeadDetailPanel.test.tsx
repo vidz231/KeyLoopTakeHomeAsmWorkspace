@@ -125,6 +125,65 @@ describe('LeadDetailPanel', () => {
     )
   })
 
+  it('shouldSendNextFollowUpAtWhenActivitySchedulesFollowUp', async () => {
+    const onLogActivity = vi.fn()
+    render(
+      <LeadDetailPanel
+        lead={leadDetail}
+        referenceData={referenceData}
+        canAssign
+        onStatusChange={vi.fn()}
+        onAssign={vi.fn()}
+        onLogActivity={onLogActivity}
+      />,
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Log Activity' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Log activity' })
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Summary' }), 'Scheduled next call')
+    fireEvent.change(within(dialog).getByLabelText('Next follow-up'), {
+      target: { value: '2026-05-31T09:30' },
+    })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Activity' }))
+
+    expect(onLogActivity).toHaveBeenCalledWith(
+      leadDetail.id,
+      expect.objectContaining({
+        summary: 'Scheduled next call',
+        nextFollowUpAt: new Date('2026-05-31T09:30').toISOString(),
+      }),
+    )
+  })
+
+  it('shouldSendCompletedFollowUpIdWhenCompletingFollowUp', async () => {
+    const onLogActivity = vi.fn()
+    render(
+      <LeadDetailPanel
+        lead={leadDetail}
+        referenceData={referenceData}
+        canAssign
+        onStatusChange={vi.fn()}
+        onAssign={vi.fn()}
+        onLogActivity={onLogActivity}
+      />,
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Log Activity' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Log activity' })
+    await userEvent.click(within(dialog).getByLabelText('Complete follow-up'))
+    await userEvent.click(await screen.findByRole('option', { name: /30 May/ }))
+    await userEvent.type(within(dialog).getByLabelText('Summary'), 'Completed follow-up call')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Activity' }))
+
+    expect(onLogActivity).toHaveBeenCalledWith(
+      leadDetail.id,
+      expect.objectContaining({
+        summary: 'Completed follow-up call',
+        completedFollowUpId: leadDetail.followUps[0].id,
+      }),
+    )
+  })
+
   it('shouldOpenStatusDialogWhenChangeStatusActionClicked', async () => {
     render(
       <LeadDetailPanel
