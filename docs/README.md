@@ -1,6 +1,8 @@
 # Documentation Index
 
-This folder is organized as an IEEE-style Software Requirements Specification package with supporting architecture, data, and API references.
+This root documentation package is organized as an IEEE-style Software Requirements Specification with supporting architecture, data, API, and testing references for the implemented full-stack system.
+
+The current implementation combines a Spring Boot API, React/Vite dashboard, PostgreSQL/Flyway schema, Redis realtime delivery, persistent notifications, optional Datadog telemetry, and reviewer-ready local verification commands.
 
 ## Start Here
 
