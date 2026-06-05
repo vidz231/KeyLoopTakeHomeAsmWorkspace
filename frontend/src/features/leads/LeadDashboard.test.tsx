@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -15,9 +16,13 @@ import {
   statusNotification,
   summary,
 } from '@/test/fixtures'
-import type { NotificationListResponse } from '@/features/leads/types'
+import type { LeadFilters, NotificationListResponse } from '@/features/leads/types'
 
 const requestedPaths: string[] = []
+const initialFilters: LeadFilters = {
+  page: 0,
+  limit: 10,
+}
 
 class MockEventSource {
   static instances: MockEventSource[] = []
@@ -91,22 +96,14 @@ describe('LeadDashboard', () => {
   })
   afterAll(() => server.close())
 
-  it('givenAuthenticatedManagerWhenDashboardLoadsThenInboxAndDetailAreRendered', async () => {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    })
-
-    render(
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <LeadDashboard currentUser={miaManager} />
-        </TooltipProvider>
-      </QueryClientProvider>,
-    )
+  it('shouldRenderInboxWithoutLeadDetailSheetWhenDashboardLoads', async () => {
+    renderDashboard()
 
     expect(await screen.findByText('Sam Taylor')).toBeInTheDocument()
     expect(screen.getByText('Lead Inbox')).toBeInTheDocument()
     expect(screen.getAllByText('2025 BMW i4')[0]).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Lead detail' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Activity Timeline')).not.toBeInTheDocument()
     await waitFor(() => {
       expect(requestedPaths).toEqual(
         expect.arrayContaining([
@@ -114,10 +111,44 @@ describe('LeadDashboard', () => {
           '/api/v1/reference-data',
           '/api/v1/leads/dashboard-summary',
           '/api/v1/leads',
-          '/api/v1/leads/70000000-0000-0000-0000-000000000001',
         ]),
       )
     })
+    expect(requestedPaths).not.toContain('/api/v1/leads/70000000-0000-0000-0000-000000000001')
+  })
+
+  it('shouldOpenLeadDetailSheetWhenViewDetailsIsClicked', async () => {
+    renderDashboard()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'View details for Sam Taylor' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Lead detail' })).toBeInTheDocument()
+    expect(await screen.findByText('Activity Timeline')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(requestedPaths).toContain('/api/v1/leads/70000000-0000-0000-0000-000000000001')
+    })
+  })
+
+  it('shouldShowLoadingStateWhenLeadDetailSheetIsFetching', async () => {
+    let resolveDetail: (() => void) | undefined
+    server.use(
+      http.get('*/api/v1/leads/:leadId', async ({ request }) => {
+        requestedPaths.push(new URL(request.url).pathname)
+        await new Promise<void>((resolve) => {
+          resolveDetail = resolve
+        })
+        return HttpResponse.json(envelope(leadDetail))
+      }),
+    )
+
+    renderDashboard()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'View details for Sam Taylor' }))
+
+    expect(await screen.findByRole('status', { name: 'Loading lead detail' })).toBeInTheDocument()
+
+    resolveDetail?.()
+    expect(await screen.findByText('Activity Timeline')).toBeInTheDocument()
   })
 
   it('shouldPrependStreamedNotificationWhenStatusEventArrives', async () => {
@@ -135,19 +166,26 @@ describe('LeadDashboard', () => {
     render(
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
-          <LeadDashboard currentUser={miaManager} />
+          <LeadDashboard
+            currentUser={miaManager}
+            filters={initialFilters}
+            onFiltersChange={() => undefined}
+          />
         </TooltipProvider>
       </QueryClientProvider>,
     )
 
     expect(await screen.findByText('Sam Taylor')).toBeInTheDocument()
-    expect(MockEventSource.instances[0]).toMatchObject({
+    const notificationStream = MockEventSource.instances.find(
+      (instance) => instance.url === '/api/v1/notifications/stream',
+    )
+    expect(notificationStream).toMatchObject({
       url: '/api/v1/notifications/stream',
       withCredentials: true,
     })
 
     requestedPaths.length = 0
-    MockEventSource.instances[0].emit('lead-status-changed', statusNotification)
+    notificationStream?.emit('lead-status-changed', statusNotification)
 
     await waitFor(() => {
       expect(queryClient.getQueryData<NotificationListResponse>(['notifications'])?.items[0])
@@ -156,9 +194,26 @@ describe('LeadDashboard', () => {
         expect.arrayContaining([
           '/api/v1/leads/dashboard-summary',
           '/api/v1/leads',
-          '/api/v1/leads/70000000-0000-0000-0000-000000000001',
         ]),
       )
     })
   })
 })
+
+function renderDashboard() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+
+  render(
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <LeadDashboard
+          currentUser={miaManager}
+          filters={initialFilters}
+          onFiltersChange={() => undefined}
+        />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  )
+}

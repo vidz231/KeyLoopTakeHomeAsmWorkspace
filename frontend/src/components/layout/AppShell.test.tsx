@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
@@ -8,6 +8,13 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { AppShell } from './AppShell'
 import { envelope, miaManager, notificationsPage, statusNotification } from '@/test/fixtures'
 import type { CurrentUserResponse, NotificationListResponse } from '@/features/leads/types'
+
+type HeaderSearchProps = {
+  value: string
+  onChange: (value: string) => void
+  placeholder?: string
+  label?: string
+}
 
 let currentNotifications: NotificationListResponse = notificationsPage
 
@@ -93,16 +100,42 @@ describe('AppShell', () => {
 
     expect(await screen.findByText('0 unread')).toBeInTheDocument()
   })
+
+  it('shouldCallSearchChangeWhenHeaderSearchChanges', () => {
+    const onSearchChange = vi.fn()
+
+    renderShell(miaManager, {
+      value: '',
+      onChange: onSearchChange,
+      label: 'Search leads',
+    })
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search leads' }), {
+      target: { value: 'Sam' },
+    })
+
+    expect(onSearchChange).toHaveBeenCalledWith('Sam')
+  })
+
+  it('shouldRenderHeaderSearchValueWhenSearchIsControlled', () => {
+    renderShell(miaManager, {
+      value: 'Sam',
+      onChange: vi.fn(),
+      label: 'Search leads',
+    })
+
+    expect(screen.getByRole('textbox', { name: 'Search leads' })).toHaveValue('Sam')
+  })
 })
 
-function renderShell(currentUser: CurrentUserResponse) {
+function renderShell(currentUser: CurrentUserResponse, headerSearch?: HeaderSearchProps) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
   render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <AppShell currentUser={currentUser} apiOk onLogout={vi.fn()}>
+        <AppShell currentUser={currentUser} apiOk headerSearch={headerSearch} onLogout={vi.fn()}>
           <div>Dashboard</div>
         </AppShell>
       </TooltipProvider>
