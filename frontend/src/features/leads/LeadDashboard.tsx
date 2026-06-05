@@ -13,15 +13,11 @@ import { useLeadDashboard, useLeadDetail, useLeadMutations } from './hooks/useLe
 
 type LeadDashboardProps = {
   currentUser: CurrentUserResponse
+  filters: LeadFilters
+  onFiltersChange: (filters: LeadFilters | ((current: LeadFilters) => LeadFilters)) => void
 }
 
-const initialFilters: LeadFilters = {
-  page: 0,
-  limit: 10,
-}
-
-export function LeadDashboard({ currentUser }: LeadDashboardProps) {
-  const [filters, setFilters] = useState<LeadFilters>(initialFilters)
+export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDashboardProps) {
   const [selectedLeadId, setSelectedLeadId] = useState<string>()
   const dashboard = useLeadDashboard(filters)
   const mutations = useLeadMutations()
@@ -94,7 +90,7 @@ export function LeadDashboard({ currentUser }: LeadDashboardProps) {
             <LeadFiltersBar
               filters={filters}
               referenceData={dashboard.referenceData.data}
-              onChange={setFilters}
+              onChange={onFiltersChange}
             />
             {dashboard.leads.isLoading ? (
               <div className="flex flex-col gap-3 p-4">
@@ -108,7 +104,7 @@ export function LeadDashboard({ currentUser }: LeadDashboardProps) {
                 selectedLeadId={effectiveSelectedLeadId}
                 onSelectLead={setSelectedLeadId}
                 filters={filters}
-                onPageChange={(page) => setFilters((current) => ({ ...current, page }))}
+                onPageChange={(page) => onFiltersChange((current) => ({ ...current, page }))}
               />
             )}
           </div>
