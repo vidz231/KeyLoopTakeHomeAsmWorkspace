@@ -22,6 +22,12 @@ type AppShellProps = {
   currentUser: CurrentUserResponse
   apiOk: boolean
   onLogout: () => void
+  headerSearch?: {
+    value: string
+    onChange: (value: string) => void
+    placeholder?: string
+    label?: string
+  }
   children: ReactNode
 }
 
@@ -37,9 +43,13 @@ export function AppShell({
   currentUser,
   apiOk,
   onLogout,
+  headerSearch,
   children,
 }: AppShellProps) {
   const displayName = currentUser.displayName
+  const headerSearchLabel = headerSearch?.label ?? 'Search leads'
+  const headerSearchPlaceholder =
+    headerSearch?.placeholder ?? 'Search leads by name, email, phone, or VIN...'
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -91,7 +101,14 @@ export function AppShell({
             </div>
             <div className="relative hidden w-[420px] max-w-[42vw] md:block">
               <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="h-9 pl-9" placeholder="Search leads by name, email, phone, or VIN..." />
+              <Input
+                aria-label={headerSearchLabel}
+                className="h-9 pl-9"
+                disabled={!headerSearch}
+                onChange={(event) => headerSearch?.onChange(event.target.value)}
+                placeholder={headerSearchPlaceholder}
+                value={headerSearch?.value ?? ''}
+              />
             </div>
           </div>
           <div className="flex items-center gap-3">

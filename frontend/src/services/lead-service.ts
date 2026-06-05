@@ -17,8 +17,20 @@ export function fetchDashboardSummary() {
 
 export function fetchLeads(filters: LeadFilters) {
   return apiRequest<PagedResponse<LeadSummaryResponse>>('/api/v1/leads', {
-    searchParams: filters,
+    searchParams: leadSearchParams(filters),
   })
+}
+
+function leadSearchParams(filters: LeadFilters) {
+  return {
+    q: filters.q,
+    page: filters.page,
+    limit: filters.limit,
+    status: filters.status,
+    sourceCode: filters.sourceCode,
+    campaignId: filters.campaignId,
+    assignedUserId: filters.assignedUserId,
+  }
 }
 
 export function fetchLeadDetail(leadId: string) {

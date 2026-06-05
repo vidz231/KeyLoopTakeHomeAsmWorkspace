@@ -78,6 +78,45 @@ test('givenLeadDetailSheetOpenWhenActivitySubmittedThenTimelineAndToastUpdate', 
   await expect(page.getByText('Called customer from dashboard')).toBeVisible()
 })
 
+test('givenAuthenticatedManagerWhenHeaderSearchEnteredThenInboxRequestsQueryAndShowsFilteredResults', async ({ page }) => {
+  const api = await installApiMocks(page)
+  await page.goto('/')
+
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect.poll(() => latestLeadSearch(api)).toContain('page=1')
+
+  await page.getByRole('textbox', { name: 'Search leads' }).fill('Sam')
+
+  await expect.poll(() => latestLeadSearch(api)).toContain('q=Sam&page=0&limit=10')
+  await expect(page.getByText('Sam Taylor').first()).toBeVisible()
+  await expect(page.getByText('Jordan Morgan')).not.toBeVisible()
+})
+
+test('givenHeaderSearchClearedWhenInboxReloadsThenQueryIsRemovedAndUnfilteredLeadsReturn', async ({ page }) => {
+  const api = await installApiMocks(page)
+  await page.goto('/')
+
+  await page.getByRole('textbox', { name: 'Search leads' }).fill('Sam')
+  await expect.poll(() => latestLeadSearch(api)).toContain('q=Sam&page=0&limit=10')
+
+  await page.getByRole('textbox', { name: 'Search leads' }).clear()
+
+  await expect.poll(() => latestLeadSearch(api)).toContain('page=0&limit=10')
+  await expect.poll(() => latestLeadSearch(api)).not.toContain('q=')
+  await expect(page.getByText('Sam Taylor').first()).toBeVisible()
+  await expect(page.getByText('Jordan Morgan')).toBeVisible()
+})
+
+test('givenFilterBarSearchChangedWhenHeaderSearchVisibleThenBothInputsStaySynchronized', async ({ page }) => {
+  const api = await installApiMocks(page)
+  await page.goto('/')
+
+  await page.getByRole('textbox', { name: 'Search', exact: true }).fill('WBA000')
+
+  await expect(page.getByRole('textbox', { name: 'Search leads' })).toHaveValue('WBA000')
+  await expect.poll(() => latestLeadSearch(api)).toContain('q=WBA000&page=0&limit=10')
+})
+
 test('givenUnauthenticatedUserWhenLoginPageLoadsThenRegisterSectionIsNotShown', async ({ page }) => {
   await installApiMocks(page, { startUnauthenticated: true })
   await page.goto('/')
@@ -127,16 +166,22 @@ const andyAdmin: CurrentUserResponse = {
   role: 'ADMIN',
 }
 
+type ApiMocks = {
+  leadRequests: URL[]
+  setLeadStatus: (status: LeadDetailResponse['status']) => void
+}
+
 async function installApiMocks(
   page: Page,
   options: { startUnauthenticated?: boolean; loginUser?: CurrentUserResponse } = {},
-) {
+): Promise<ApiMocks> {
   await installRealtimeEventSource(page)
   let currentLead: LeadDetailResponse = leadDetail
-  let currentLeads: LeadSummaryResponse[] = [leadDetail]
+  let currentLeads: LeadSummaryResponse[] = [leadDetail, jordanLead]
   let currentUser = options.loginUser ?? miaManager
   let isAuthenticated = !options.startUnauthenticated
   let createdUser: CurrentUserResponse | undefined
+  const leadRequests: URL[] = []
 
   await page.route('**/api/v1/auth/csrf', async (route) => {
     await route.fulfill({
@@ -189,10 +234,23 @@ async function installApiMocks(
       await route.fulfill({ json: envelope(currentLead) })
       return
     }
+    const url = new URL(route.request().url())
+    leadRequests.push(url)
+    const query = url.searchParams.get('q')
+    const visibleLeads = query
+      ? currentLeads.filter((lead) => matchesLeadSearch(lead, query))
+      : currentLeads
+    const pageNumber = Number(url.searchParams.get('page') ?? 0)
+    const limit = Number(url.searchParams.get('limit') ?? 10)
     await route.fulfill({
       json: envelope({
         ...leadsPage,
-        items: currentLeads,
+        items: visibleLeads,
+        page: pageNumber,
+        limit,
+        totalItems: visibleLeads.length,
+        totalPages: Math.max(1, Math.ceil(visibleLeads.length / limit)),
+        hasMore: query ? false : pageNumber === 0,
       }),
     })
   })
@@ -258,8 +316,12 @@ async function installApiMocks(
   await page.route('**/api/v1/leads/70000000-0000-0000-0000-000000000001', async (route) => {
     await route.fulfill({ json: envelope(currentLead) })
   })
+  await page.route('**/api/v1/leads/70000000-0000-0000-0000-000000000002', async (route) => {
+    await route.fulfill({ json: envelope({ ...leadDetail, ...jordanLead }) })
+  })
 
   return {
+    leadRequests,
     setLeadStatus(status: LeadDetailResponse['status']) {
       currentLead = { ...currentLead, status }
       currentLeads = currentLeads.map((lead) =>
@@ -267,6 +329,48 @@ async function installApiMocks(
       )
     },
   }
+}
+
+function latestLeadSearch(api: ApiMocks) {
+  const latest = api.leadRequests.at(-1)
+  return latest ? latest.searchParams.toString() : ''
+}
+
+function matchesLeadSearch(lead: LeadSummaryResponse, query: string) {
+  const normalizedQuery = query.toLowerCase()
+  return [
+    lead.customer.firstName,
+    lead.customer.lastName,
+    lead.customer.email,
+    lead.customer.phone,
+    lead.vehicle.vin,
+    lead.vehicle.make,
+    lead.vehicle.model,
+  ]
+    .filter(Boolean)
+    .some((value) => value?.toLowerCase().includes(normalizedQuery))
+}
+
+const jordanLead: LeadSummaryResponse = {
+  ...leadDetail,
+  id: '70000000-0000-0000-0000-000000000002',
+  customer: {
+    ...leadDetail.customer,
+    id: '40000000-0000-0000-0000-000000000002',
+    firstName: 'Jordan',
+    lastName: 'Morgan',
+    email: 'jordan.morgan@example.com',
+    phone: '+442222222222',
+  },
+  vehicle: {
+    ...leadDetail.vehicle,
+    id: '50000000-0000-0000-0000-000000000002',
+    vin: 'WVW00000000000002',
+    make: 'Volkswagen',
+    model: 'Golf',
+    modelYear: 2024,
+    registrationNumber: 'KL24 JOR',
+  },
 }
 
 async function installRealtimeEventSource(page: Page) {

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { initializeDatadogRum } from '@/lib/datadog-rum'
+import { nextLeadFiltersForHeaderSearch } from '@/features/leads/lead-filter-utils'
 import {
   envelope,
   leadDetail,
@@ -73,6 +74,30 @@ describe('App auth flow', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    })
+  })
+
+  it('shouldPreserveFiltersAndResetPageWhenHeaderSearchChanges', () => {
+    expect(
+      nextLeadFiltersForHeaderSearch(
+        {
+          page: 3,
+          limit: 20,
+          status: 'NEW',
+          sourceCode: 'WEB',
+          campaignId: '60000000-0000-0000-0000-000000000001',
+          assignedUserId: '20000000-0000-0000-0000-000000000001',
+        },
+        'Sam',
+      ),
+    ).toEqual({
+      page: 0,
+      limit: 20,
+      status: 'NEW',
+      sourceCode: 'WEB',
+      campaignId: '60000000-0000-0000-0000-000000000001',
+      assignedUserId: '20000000-0000-0000-0000-000000000001',
+      q: 'Sam',
     })
   })
 })

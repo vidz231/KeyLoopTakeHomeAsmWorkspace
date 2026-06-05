@@ -21,15 +21,11 @@ import { useLeadRealtime } from './hooks/useLeadRealtime'
 
 type LeadDashboardProps = {
   currentUser: CurrentUserResponse
+  filters: LeadFilters
+  onFiltersChange: (filters: LeadFilters | ((current: LeadFilters) => LeadFilters)) => void
 }
 
-const initialFilters: LeadFilters = {
-  page: 0,
-  limit: 10,
-}
-
-export function LeadDashboard({ currentUser }: LeadDashboardProps) {
-  const [filters, setFilters] = useState<LeadFilters>(initialFilters)
+export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDashboardProps) {
   const [selectedLeadId, setSelectedLeadId] = useState<string>()
   const [detailLeadId, setDetailLeadId] = useState<string>()
   const [isDetailSheetOpen, setIsDetailSheetOpen] = useState(false)
@@ -111,7 +107,7 @@ export function LeadDashboard({ currentUser }: LeadDashboardProps) {
           <LeadFiltersBar
             filters={filters}
             referenceData={dashboard.referenceData.data}
-            onChange={setFilters}
+            onChange={onFiltersChange}
           />
           {dashboard.leads.isLoading ? (
             <div className="flex flex-col gap-3 p-4">
@@ -126,7 +122,7 @@ export function LeadDashboard({ currentUser }: LeadDashboardProps) {
               onSelectLead={setSelectedLeadId}
               onViewLead={openLeadDetail}
               filters={filters}
-              onPageChange={(page) => setFilters((current) => ({ ...current, page }))}
+              onPageChange={(page) => onFiltersChange((current) => ({ ...current, page }))}
             />
           )}
         </div>

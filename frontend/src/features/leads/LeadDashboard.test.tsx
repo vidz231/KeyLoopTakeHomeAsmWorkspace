@@ -14,8 +14,13 @@ import {
   referenceData,
   summary,
 } from '@/test/fixtures'
+import type { LeadFilters } from './types'
 
 const requestedPaths: string[] = []
+const initialFilters: LeadFilters = {
+  page: 0,
+  limit: 10,
+}
 
 const server = setupServer(
   http.get('*/api/v1/me', ({ request }) => {
@@ -112,7 +117,11 @@ function renderDashboard() {
   render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <LeadDashboard currentUser={miaManager} />
+        <LeadDashboard
+          currentUser={miaManager}
+          filters={initialFilters}
+          onFiltersChange={() => undefined}
+        />
       </TooltipProvider>
     </QueryClientProvider>,
   )
