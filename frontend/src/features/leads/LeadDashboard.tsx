@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect } from 'react'
 import { AlertCircleIcon, RefreshCcwIcon } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,7 @@ import { LeadDetailPanel } from './components/LeadDetailPanel'
 import { LeadFiltersBar } from './components/LeadFiltersBar'
 import { LeadTable } from './components/LeadTable'
 import { SummaryCards } from './components/SummaryCards'
+import type { LeadDashboardHistoryMode } from './lead-dashboard-url-state'
 import { DEFAULT_LEAD_FILTERS } from './lead-filter-utils'
 import { useLeadDashboard, useLeadDetail, useLeadMutations, useLeadNotifications } from './hooks/useLeadDashboard'
 import { useLeadRealtime } from './hooks/useLeadRealtime'
@@ -24,26 +25,44 @@ type LeadDashboardProps = {
   currentUser: CurrentUserResponse
   filters: LeadFilters
   onFiltersChange: (filters: LeadFilters | ((current: LeadFilters) => LeadFilters)) => void
+  selectedLeadId?: string
+  onSelectedLeadChange: (leadId?: string, mode?: LeadDashboardHistoryMode) => void
 }
 
-export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDashboardProps) {
-  const [selectedLeadId, setSelectedLeadId] = useState<string>()
-  const [detailLeadId, setDetailLeadId] = useState<string>()
-  const [isDetailSheetOpen, setIsDetailSheetOpen] = useState(false)
+export function LeadDashboard({
+  currentUser,
+  filters,
+  onFiltersChange,
+  selectedLeadId,
+  onSelectedLeadChange,
+}: LeadDashboardProps) {
   const dashboard = useLeadDashboard(filters)
   const mutations = useLeadMutations()
   useLeadNotifications(currentUser.id)
 
   const leads = dashboard.leads.data
-  const visibleSelectedLeadId = useMemo(
-    () =>
-      leads?.items.some((lead) => lead.id === selectedLeadId)
-        ? selectedLeadId
-        : undefined,
-    [leads?.items, selectedLeadId],
-  )
-  const detail = useLeadDetail(detailLeadId)
-  useLeadRealtime(detailLeadId ?? visibleSelectedLeadId)
+  const leadItems = leads?.items ?? []
+  const selectedLeadIsVisible = selectedLeadId
+    ? leadItems.some((lead) => lead.id === selectedLeadId)
+    : false
+  const visibleSelectedLeadId = selectedLeadId && !selectedLeadIsVisible
+    ? leadItems[0]?.id
+    : selectedLeadId
+  const detail = useLeadDetail(selectedLeadId)
+  useLeadRealtime(selectedLeadId ?? visibleSelectedLeadId)
+
+  useEffect(() => {
+    if (!selectedLeadId || !leads) {
+      return
+    }
+
+    const selectedLeadIsVisible = leads.items.some((lead) => lead.id === selectedLeadId)
+    if (selectedLeadIsVisible) {
+      return
+    }
+
+    onSelectedLeadChange(undefined, 'replace')
+  }, [leads, onSelectedLeadChange, selectedLeadId])
 
   const effectiveCurrentUser = dashboard.currentUser.data ?? currentUser
   const canAssign =
@@ -54,11 +73,14 @@ export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDas
     mutations.activity.isPending ||
     mutations.create.isPending
   const openLeadDetail = (leadId: string) => {
-    setSelectedLeadId(leadId)
-    setDetailLeadId(leadId)
-    setIsDetailSheetOpen(true)
+    onSelectedLeadChange(leadId)
   }
   const clearFilters = () => onFiltersChange(DEFAULT_LEAD_FILTERS)
+  const handleDetailSheetOpenChange = (isOpen: boolean) => {
+    if (!isOpen && selectedLeadId) {
+      onSelectedLeadChange(undefined)
+    }
+  }
 
   if (dashboard.leads.isError || dashboard.referenceData.isError || dashboard.summary.isError) {
     return (
@@ -87,7 +109,7 @@ export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDas
             onClick={() => {
               dashboard.leads.refetch()
               dashboard.summary.refetch()
-              if (detailLeadId) {
+              if (selectedLeadId) {
                 detail.refetch()
               }
             }}
@@ -123,7 +145,7 @@ export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDas
             <LeadTable
               leads={leads}
               selectedLeadId={visibleSelectedLeadId}
-              onSelectLead={setSelectedLeadId}
+              onSelectLead={onSelectedLeadChange}
               onViewLead={openLeadDetail}
               onClearFilters={clearFilters}
               filters={filters}
@@ -133,7 +155,7 @@ export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDas
         </div>
       </section>
 
-      <Sheet open={isDetailSheetOpen} onOpenChange={setIsDetailSheetOpen}>
+      <Sheet open={Boolean(selectedLeadId)} onOpenChange={handleDetailSheetOpenChange}>
         <SheetContent className="max-w-full p-0 sm:max-w-xl">
           <SheetHeader className="sr-only">
             <SheetTitle>Lead detail</SheetTitle>
