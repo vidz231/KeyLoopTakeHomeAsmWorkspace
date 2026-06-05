@@ -12,6 +12,7 @@ describe('LeadDetailPanel', () => {
         lead={leadDetail}
         referenceData={referenceData}
         canAssign
+        canUpdateStatus
         onStatusChange={vi.fn()}
         onAssign={vi.fn()}
         onLogActivity={vi.fn()}
@@ -32,6 +33,7 @@ describe('LeadDetailPanel', () => {
         lead={leadWithManyActivities()}
         referenceData={referenceData}
         canAssign
+        canUpdateStatus
         onStatusChange={vi.fn()}
         onAssign={vi.fn()}
         onLogActivity={vi.fn()}
@@ -51,6 +53,7 @@ describe('LeadDetailPanel', () => {
         lead={leadDetail}
         referenceData={referenceData}
         canAssign
+        canUpdateStatus
         onStatusChange={vi.fn()}
         onAssign={vi.fn()}
         onLogActivity={vi.fn()}
@@ -72,6 +75,7 @@ describe('LeadDetailPanel', () => {
         lead={leadDetail}
         referenceData={referenceData}
         canAssign
+        canUpdateStatus
         onStatusChange={vi.fn()}
         onAssign={vi.fn()}
         onLogActivity={onLogActivity}
@@ -93,6 +97,7 @@ describe('LeadDetailPanel', () => {
         lead={leadDetail}
         referenceData={referenceData}
         canAssign
+        canUpdateStatus
         onStatusChange={vi.fn()}
         onAssign={vi.fn()}
         onLogActivity={onLogActivity}
@@ -132,6 +137,7 @@ describe('LeadDetailPanel', () => {
         lead={leadDetail}
         referenceData={referenceData}
         canAssign
+        canUpdateStatus
         onStatusChange={vi.fn()}
         onAssign={vi.fn()}
         onLogActivity={onLogActivity}
@@ -162,6 +168,7 @@ describe('LeadDetailPanel', () => {
         lead={leadDetail}
         referenceData={referenceData}
         canAssign
+        canUpdateStatus
         onStatusChange={vi.fn()}
         onAssign={vi.fn()}
         onLogActivity={onLogActivity}
@@ -190,6 +197,7 @@ describe('LeadDetailPanel', () => {
         lead={leadDetail}
         referenceData={referenceData}
         canAssign
+        canUpdateStatus
         onStatusChange={vi.fn()}
         onAssign={vi.fn()}
         onLogActivity={vi.fn()}
@@ -204,13 +212,14 @@ describe('LeadDetailPanel', () => {
     expect(within(dialog).getByRole('textbox', { name: 'Status reason' })).toBeInTheDocument()
   })
 
-  it('shouldUpdateStatusWithoutConfirmationWhenNextStatusIsContacted', async () => {
+  it('shouldCallStatusChangeWhenManagerChangesStatus', async () => {
     const onStatusChange = vi.fn()
     render(
       <LeadDetailPanel
         lead={leadDetail}
         referenceData={referenceData}
         canAssign
+        canUpdateStatus
         onStatusChange={onStatusChange}
         onAssign={vi.fn()}
         onLogActivity={vi.fn()}
@@ -239,6 +248,7 @@ describe('LeadDetailPanel', () => {
         lead={{ ...leadDetail, status: 'APPOINTMENT_SET' }}
         referenceData={referenceData}
         canAssign
+        canUpdateStatus
         onStatusChange={onStatusChange}
         onAssign={vi.fn()}
         onLogActivity={vi.fn()}
@@ -264,12 +274,34 @@ describe('LeadDetailPanel', () => {
     )
   })
 
-  it('shouldShowOnlyCurrentAndValidNextStatusesWhenStatusDropdownOpens', async () => {
+  it('shouldRenderReadOnlyStatusWhenUserCannotUpdateStatus', async () => {
+    const onStatusChange = vi.fn()
+    render(
+      <LeadDetailPanel
+        lead={leadDetail}
+        referenceData={referenceData}
+        canAssign={false}
+        canUpdateStatus={false}
+        onStatusChange={onStatusChange}
+        onAssign={vi.fn()}
+        onLogActivity={vi.fn()}
+      />,
+    )
+
+    const changeStatusButton = screen.getByRole('button', { name: 'Change Status' })
+    expect(changeStatusButton).toBeDisabled()
+    await userEvent.click(changeStatusButton)
+    expect(screen.queryByRole('dialog', { name: 'Change lead status' })).not.toBeInTheDocument()
+    expect(onStatusChange).not.toHaveBeenCalled()
+  })
+
+  it('shouldShowAllStatusesWhenManagerCanUpdateStatus', async () => {
     render(
       <LeadDetailPanel
         lead={leadDetail}
         referenceData={referenceData}
         canAssign
+        canUpdateStatus
         onStatusChange={vi.fn()}
         onAssign={vi.fn()}
         onLogActivity={vi.fn()}
@@ -283,18 +315,19 @@ describe('LeadDetailPanel', () => {
 
     expect(await screen.findByRole('option', { name: 'New' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Contacted' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Qualified' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Appointment Set' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Closed Won' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Closed Lost' })).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: 'Qualified' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: 'Appointment Set' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: 'Closed Won' })).not.toBeInTheDocument()
   })
 
-  it('shouldShowOnlyCurrentStatusWhenLeadIsClosed', async () => {
+  it('shouldShowAllStatusesWhenClosedLeadCanBeManuallyReopened', async () => {
     render(
       <LeadDetailPanel
         lead={{ ...leadDetail, status: 'CLOSED_WON' }}
         referenceData={referenceData}
         canAssign
+        canUpdateStatus
         onStatusChange={vi.fn()}
         onAssign={vi.fn()}
         onLogActivity={vi.fn()}
@@ -307,8 +340,8 @@ describe('LeadDetailPanel', () => {
     )
 
     expect(await screen.findByRole('option', { name: 'Closed Won' })).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: 'Contacted' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: 'Closed Lost' })).not.toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Contacted' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Closed Lost' })).toBeInTheDocument()
   })
 
   it('shouldShowValidationErrorWhenStatusReasonIsTooLong', async () => {
@@ -318,6 +351,7 @@ describe('LeadDetailPanel', () => {
         lead={leadDetail}
         referenceData={referenceData}
         canAssign
+        canUpdateStatus
         onStatusChange={onStatusChange}
         onAssign={vi.fn()}
         onLogActivity={vi.fn()}
@@ -359,6 +393,7 @@ describe('LeadDetailPanel', () => {
         }}
         referenceData={referenceData}
         canAssign
+        canUpdateStatus
         onStatusChange={vi.fn()}
         onAssign={vi.fn()}
         onLogActivity={vi.fn()}

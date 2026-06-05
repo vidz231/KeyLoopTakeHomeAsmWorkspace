@@ -69,7 +69,7 @@ Errors include `requestId`:
 | `GET` | `/api/v1/leads/events` | `lead:read` | `text/event-stream` |
 | `POST` | `/api/v1/leads` | `lead:create:web` or manager/admin | `ApiEnvelope<LeadDetailResponse>` |
 | `GET` | `/api/v1/leads/{leadId}` | assigned/dealership access | `ApiEnvelope<LeadDetailResponse>` |
-| `PATCH` | `/api/v1/leads/{leadId}/status` | status update permission and valid funnel transition | `ApiEnvelope<LeadDetailResponse>` |
+| `PATCH` | `/api/v1/leads/{leadId}/status` | manager/admin status update permission | `ApiEnvelope<LeadDetailResponse>` |
 | `PATCH` | `/api/v1/leads/{leadId}/assignment` | `lead:assign` | `ApiEnvelope<LeadAssignmentResponse>` |
 | `POST` | `/api/v1/leads/{leadId}/activities` | `lead:activity:create` | `ApiEnvelope<LeadActivityResponse>` |
 | `GET` | `/api/v1/notifications` | authenticated active user | `ApiEnvelope<NotificationListResponse>` |
@@ -193,9 +193,13 @@ Reference data includes the current user, active dealership sales users, active 
 }
 ```
 
-Allowed status transitions are `NEW -> CONTACTED -> QUALIFIED -> APPOINTMENT_SET -> CLOSED_WON`. `CLOSED_LOST` is allowed from `NEW`, `CONTACTED`, `QUALIFIED`, or `APPOINTMENT_SET`. `CLOSED_WON` and `CLOSED_LOST` are terminal and cannot be reopened through the status endpoint.
+Only `MANAGER` and `ADMIN` users can call the manual status endpoint. They may submit any valid `LeadStatus`, including a deliberate correction or reopening from `CLOSED_WON` or `CLOSED_LOST`. Assigned salespeople do not manually patch status; their customer-contact follow-up activity can advance `NEW` leads automatically.
 
-When the status changes through a valid transition, the backend creates a `STATUS_CHANGE` activity with actor, previous status, new status, and optional reason in the lead timeline. Same-status requests return the current detail without creating duplicate activity. Invalid transitions return the documented `ApiError` shape with `400` and a message such as `Invalid lead status transition from QUALIFIED to CLOSED_WON`. The backend also creates unread notification rows for active `SALES`, `MANAGER`, and `ADMIN` users in the dealership who can read the lead, excluding the actor. Online recipients receive the persisted notification over the `lead-status-changed` server-sent event.
+When the status changes, the backend creates a `STATUS_CHANGE` activity with actor, previous status, new status, and optional reason in the lead timeline. Same-status requests return the current detail without creating duplicate activity. Invalid or missing status values return the documented `ApiError` shape with `400`; unauthorized sales or cross-dealership callers receive `403`. The backend also creates unread notification rows for active `SALES`, `MANAGER`, and `ADMIN` users in the dealership who can read the lead, excluding the actor. Online recipients receive the persisted notification over the `lead-status-changed` server-sent event.
+
+## Log Activity Lifecycle Rule
+
+`POST /api/v1/leads/{leadId}/activities` accepts `CALL`, `EMAIL`, `SMS`, `NOTE`, and `MEETING`. When an authorized actor logs `CALL`, `EMAIL`, `SMS`, or `MEETING` against a `NEW` lead, the backend automatically changes the lead status to `CONTACTED`, appends a `STATUS_CHANGE` audit activity, and publishes the same realtime/notification status-change evidence used by manual changes. `NOTE` does not imply customer contact. Leads already beyond `NEW`, including closed leads, are not reopened or reset by activity logging.
 
 ## Persistent Notifications
 

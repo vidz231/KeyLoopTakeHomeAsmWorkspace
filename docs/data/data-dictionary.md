@@ -87,7 +87,7 @@ The dictionary below is sourced from Flyway migrations under `src/main/resources
 | `vehicle_id` | `uuid` | Yes | Created/reused from request | FK to `vehicles(id)` | Vehicle of interest. |
 | `source_id` | `uuid` | Yes | Resolved from `sourceCode` | FK to `lead_sources(id)`; index `ix_leads_source` | Lead origin/source taxonomy. |
 | `campaign_id` | `uuid` | No | API request | FK to `campaigns(id)`; partial index `ix_leads_campaign where campaign_id is not null` | Optional marketing campaign attribution. |
-| `status` | `varchar(40)` | Yes | Application default `NEW` | Check `NEW`, `CONTACTED`, `QUALIFIED`, `APPOINTMENT_SET`, `CLOSED_WON`, `CLOSED_LOST`; index `ix_leads_dealership_status_received` | Sales pipeline status. |
+| `status` | `varchar(40)` | Yes | Application default `NEW` | Check `NEW`, `CONTACTED`, `QUALIFIED`, `APPOINTMENT_SET`, `CLOSED_WON`, `CLOSED_LOST`; index `ix_leads_dealership_status_received` | Sales pipeline status. Managers/admins can manually set any valid status; customer-contact activities automatically move only `NEW` leads to `CONTACTED`. |
 | `priority` | `varchar(40)` | Yes | API request or application default `NORMAL` | Check `LOW`, `NORMAL`, `HIGH`, `URGENT` | Lead priority for inbox sorting/triage. |
 | `inquiry_message` | `varchar(2000)` | No | API request | None | Optional customer inquiry body; API max 2000 characters. |
 | `received_at` | `timestamptz` | Yes | API request or application timestamp | Index `ix_leads_dealership_status_received` | Time the lead was received from the channel. |
@@ -112,13 +112,13 @@ The dictionary below is sourced from Flyway migrations under `src/main/resources
 | `id` | `uuid` | Yes | Application generated | Primary key | Activity identifier. |
 | `lead_id` | `uuid` | Yes | Path parameter | FK to `leads(id) on delete cascade`; index `ix_lead_activities_lead_timeline` with `occurred_at`, `created_at` | Lead whose timeline owns the activity. |
 | `actor_user_id` | `uuid` | Yes | Authenticated user | FK to `app_users(id)` | User who logged the activity. |
-| `type` | `varchar(40)` | Yes | API request or status update | Check `CALL`, `EMAIL`, `SMS`, `NOTE`, `MEETING`, `STATUS_CHANGE` | Activity category; status updates create `STATUS_CHANGE` audit rows automatically. |
+| `type` | `varchar(40)` | Yes | API request or status update | Check `CALL`, `EMAIL`, `SMS`, `NOTE`, `MEETING`, `STATUS_CHANGE` | Activity category; manual status updates and automatic `NEW` to `CONTACTED` activity transitions create `STATUS_CHANGE` audit rows automatically. |
 | `summary` | `varchar(220)` | Yes | API request | None | Short activity summary; API requires non-blank and max 220 characters. |
 | `notes` | `varchar(2000)` | No | API request | None | Optional activity notes; API max 2000 characters. |
 | `occurred_at` | `timestamptz` | Yes | API request or application timestamp | Index `ix_lead_activities_lead_timeline` | When the activity happened; timeline sorts by this then `created_at`. |
 | `next_follow_up_at` | `timestamptz` | No | API request | None | Optional next follow-up timestamp. |
-| `previous_status` | `varchar(40)` | No | Status update | Check `NEW`, `CONTACTED`, `QUALIFIED`, `APPOINTMENT_SET`, `CLOSED_WON`, `CLOSED_LOST` when present | Previous lead status for `STATUS_CHANGE` rows. |
-| `new_status` | `varchar(40)` | No | Status update | Check `NEW`, `CONTACTED`, `QUALIFIED`, `APPOINTMENT_SET`, `CLOSED_WON`, `CLOSED_LOST` when present | New lead status for `STATUS_CHANGE` rows. |
+| `previous_status` | `varchar(40)` | No | Status update or automatic lifecycle transition | Check `NEW`, `CONTACTED`, `QUALIFIED`, `APPOINTMENT_SET`, `CLOSED_WON`, `CLOSED_LOST` when present | Previous lead status for `STATUS_CHANGE` rows. |
+| `new_status` | `varchar(40)` | No | Status update or automatic lifecycle transition | Check `NEW`, `CONTACTED`, `QUALIFIED`, `APPOINTMENT_SET`, `CLOSED_WON`, `CLOSED_LOST` when present | New lead status for `STATUS_CHANGE` rows. |
 | `created_at` | `timestamptz` | Yes | Application timestamp | Index `ix_lead_activities_lead_timeline` | Time the activity row was created. |
 
 ## `lead_follow_ups`

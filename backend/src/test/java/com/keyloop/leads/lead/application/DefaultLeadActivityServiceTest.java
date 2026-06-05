@@ -3,8 +3,8 @@ package com.keyloop.leads.lead.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -19,6 +19,7 @@ import com.keyloop.leads.lead.domain.LeadActivity;
 import com.keyloop.leads.lead.domain.LeadActivityType;
 import com.keyloop.leads.lead.domain.LeadFollowUp;
 import com.keyloop.leads.lead.domain.LeadFollowUpStatus;
+import com.keyloop.leads.lead.domain.LeadStatus;
 import com.keyloop.leads.lead.domain.UserRole;
 import java.time.Instant;
 import java.util.Optional;
@@ -43,6 +44,8 @@ class DefaultLeadActivityServiceTest {
     @Mock LeadFollowUpPort leadFollowUpPort;
     @Mock LeadResponseMapper mapper;
     @Mock LeadRealtimeService leadRealtimeService;
+    @Mock LeadStatusLifecyclePolicy leadStatusLifecyclePolicy;
+    @Mock LeadStatusNotificationService leadStatusNotificationService;
     @InjectMocks DefaultLeadActivityService service;
 
     @Test
@@ -52,10 +55,13 @@ class DefaultLeadActivityServiceTest {
         Lead lead = mock(Lead.class);
         when(user.getRole()).thenReturn(UserRole.SALES);
         when(lead.getId()).thenReturn(leadId);
+        when(lead.getStatus()).thenReturn(LeadStatus.CONTACTED);
         when(authenticatedUserService.currentUser(any())).thenReturn(user);
         when(leadPort.findById(leadId)).thenReturn(Optional.of(lead));
         when(leadAccessPolicy.canLogActivity(user, lead)).thenReturn(true);
         when(leadActivityPort.save(any(LeadActivity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(leadStatusLifecyclePolicy.statusAfterActivity(LeadStatus.CONTACTED, LeadActivityType.CALL))
+            .thenReturn(LeadStatus.CONTACTED);
 
         service.logActivity(
             new UsernamePasswordAuthenticationToken(UUID.randomUUID().toString(), "local"),
@@ -74,6 +80,45 @@ class DefaultLeadActivityServiceTest {
         verify(leadFollowUpPort, never()).save(any());
         verify(lead).touchLead();
         verify(leadPort).save(lead);
+        verify(leadRealtimeService).publishActivityLogged(lead);
+        verify(leadRealtimeService, never()).publishStatusChanged(any(), any(), any());
+        verify(leadStatusNotificationService, never()).notifyStatusChanged(any(), any(), any());
+    }
+
+    @Test
+    void shouldUpdateLeadStatusWhenContactActivityLoggedForNewLead() {
+        UUID leadId = UUID.randomUUID();
+        AppUser user = mock(AppUser.class);
+        Lead lead = mock(Lead.class);
+        when(user.getRole()).thenReturn(UserRole.SALES);
+        when(lead.getId()).thenReturn(leadId);
+        when(lead.getStatus()).thenReturn(LeadStatus.NEW, LeadStatus.CONTACTED);
+        when(authenticatedUserService.currentUser(any())).thenReturn(user);
+        when(leadPort.findById(leadId)).thenReturn(Optional.of(lead));
+        when(leadAccessPolicy.canLogActivity(user, lead)).thenReturn(true);
+        when(leadActivityPort.save(any(LeadActivity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(leadStatusLifecyclePolicy.statusAfterActivity(LeadStatus.NEW, LeadActivityType.CALL))
+            .thenReturn(LeadStatus.CONTACTED);
+
+        service.logActivity(
+            new UsernamePasswordAuthenticationToken(UUID.randomUUID().toString(), "local"),
+            leadId,
+            new CreateLeadActivityCommand(
+                LeadActivityType.CALL,
+                "Called customer",
+                "Customer asked about availability.",
+                Instant.parse("2026-05-29T09:00:00Z"),
+                null,
+                null
+            )
+        );
+
+        verify(lead).updateStatus(LeadStatus.CONTACTED);
+        verify(lead, never()).touchLead();
+        verify(leadPort).save(lead);
+        verify(leadActivityPort, times(2)).save(any(LeadActivity.class));
+        verify(leadStatusNotificationService).notifyStatusChanged(user, lead, LeadStatus.NEW);
+        verify(leadRealtimeService).publishStatusChanged(lead, LeadStatus.NEW, LeadStatus.CONTACTED);
         verify(leadRealtimeService).publishActivityLogged(lead);
     }
 

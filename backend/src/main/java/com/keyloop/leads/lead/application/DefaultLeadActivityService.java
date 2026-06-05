@@ -10,7 +10,9 @@ import com.keyloop.leads.lead.domain.Lead;
 import com.keyloop.leads.lead.domain.LeadActivity;
 import com.keyloop.leads.lead.domain.LeadFollowUp;
 import com.keyloop.leads.lead.domain.LeadFollowUpStatus;
+import com.keyloop.leads.lead.domain.LeadStatus;
 import com.keyloop.leads.shared.logging.CidLogContext;
+import java.time.Instant;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,6 +34,8 @@ public class DefaultLeadActivityService implements LeadActivityService {
     private final LeadFollowUpPort leadFollowUpPort;
     private final LeadResponseMapper mapper;
     private final LeadRealtimeService leadRealtimeService;
+    private final LeadStatusLifecyclePolicy leadStatusLifecyclePolicy;
+    private final LeadStatusNotificationService leadStatusNotificationService;
 
     public DefaultLeadActivityService(
         AuthenticatedUserService authenticatedUserService,
@@ -40,7 +44,9 @@ public class DefaultLeadActivityService implements LeadActivityService {
         LeadActivityPort leadActivityPort,
         LeadFollowUpPort leadFollowUpPort,
         LeadResponseMapper mapper,
-        LeadRealtimeService leadRealtimeService
+        LeadRealtimeService leadRealtimeService,
+        LeadStatusLifecyclePolicy leadStatusLifecyclePolicy,
+        LeadStatusNotificationService leadStatusNotificationService
     ) {
         this.authenticatedUserService = authenticatedUserService;
         this.leadAccessPolicy = leadAccessPolicy;
@@ -49,6 +55,8 @@ public class DefaultLeadActivityService implements LeadActivityService {
         this.leadFollowUpPort = leadFollowUpPort;
         this.mapper = mapper;
         this.leadRealtimeService = leadRealtimeService;
+        this.leadStatusLifecyclePolicy = leadStatusLifecyclePolicy;
+        this.leadStatusNotificationService = leadStatusNotificationService;
     }
 
     @Override
@@ -64,6 +72,7 @@ public class DefaultLeadActivityService implements LeadActivityService {
             ? null
             : followUpForCompletion(command.completedFollowUpId(), lead);
 
+        LeadStatus previousStatus = lead.getStatus();
         LeadActivity activity = leadActivityPort.save(new LeadActivity(
             lead,
             user,
@@ -80,14 +89,31 @@ public class DefaultLeadActivityService implements LeadActivityService {
         if (command.nextFollowUpAt() != null) {
             leadFollowUpPort.save(new LeadFollowUp(lead, activity, command.nextFollowUpAt()));
         }
-        lead.touchLead();
+        LeadStatus nextStatus = leadStatusLifecyclePolicy.statusAfterActivity(previousStatus, activity.getType());
+        if (nextStatus != previousStatus) {
+            lead.updateStatus(nextStatus);
+            leadActivityPort.save(LeadActivity.statusChange(
+                lead,
+                user,
+                previousStatus,
+                nextStatus,
+                "Automatic status update after " + activity.getType() + " activity.",
+                Instant.now()
+            ));
+            leadStatusNotificationService.notifyStatusChanged(user, lead, previousStatus);
+            leadRealtimeService.publishStatusChanged(lead, previousStatus, nextStatus);
+        } else {
+            lead.touchLead();
+        }
         leadPort.save(lead);
 
         log.info(
-            "lead_activity_service event=log_activity lead_id={} activity_id={} type={} actor_role={} request_id={}",
+            "lead_activity_service event=log_activity lead_id={} activity_id={} type={} previous_status={} current_status={} actor_role={} request_id={}",
             lead.getId(),
             activity.getId(),
             activity.getType(),
+            previousStatus,
+            lead.getStatus(),
             user.getRole(),
             CidLogContext.currentRequestId()
         );
