@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { leadDetail, referenceData } from '@/test/fixtures'
+import type { LeadDetailResponse } from '@/features/leads/types'
 import { LeadDetailPanel } from './LeadDetailPanel'
 
 describe('LeadDetailPanel', () => {
@@ -19,10 +20,52 @@ describe('LeadDetailPanel', () => {
 
     expect(screen.getByText('Assign To')).toBeInTheDocument()
     expect(screen.getByText('Alice Sales')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Change Status' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Log Activity' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Update' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Summary' })).not.toBeInTheDocument()
   })
 
-  it('shouldShowValidationErrorWhenActivitySummaryIsBlank', async () => {
+  it('shouldKeepActivityTimelineScrollableWhenManyActivitiesExist', () => {
+    render(
+      <LeadDetailPanel
+        lead={leadWithManyActivities()}
+        referenceData={referenceData}
+        canAssign
+        onStatusChange={vi.fn()}
+        onAssign={vi.fn()}
+        onLogActivity={vi.fn()}
+      />,
+    )
+
+    const timeline = screen.getByTestId('activity-timeline-scroll')
+    expect(timeline).toHaveClass('h-72', 'overflow-y-auto')
+    expect(timeline).toHaveAccessibleName('Activity Timeline entries')
+    expect(within(timeline).getByText('Timeline activity 01')).toBeInTheDocument()
+    expect(within(timeline).getByText('Timeline activity 12')).toBeInTheDocument()
+  })
+
+  it('shouldOpenLogActivityDialogWhenLogActivityActionClicked', async () => {
+    render(
+      <LeadDetailPanel
+        lead={leadDetail}
+        referenceData={referenceData}
+        canAssign
+        onStatusChange={vi.fn()}
+        onAssign={vi.fn()}
+        onLogActivity={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByRole('dialog', { name: 'Log activity' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Log Activity' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Log activity' })
+    expect(within(dialog).getByRole('textbox', { name: 'Summary' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('textbox', { name: 'Notes' })).toBeInTheDocument()
+  })
+
+  it('shouldShowValidationErrorWhenActivityDialogSummaryIsBlank', async () => {
     const onLogActivity = vi.fn()
     render(
       <LeadDetailPanel
@@ -36,12 +79,73 @@ describe('LeadDetailPanel', () => {
     )
 
     await userEvent.click(screen.getByRole('button', { name: 'Log Activity' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Log activity' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Activity' }))
 
     expect(screen.getByRole('alert')).toHaveTextContent('Activity summary is required.')
     expect(onLogActivity).not.toHaveBeenCalled()
   })
 
-  it('shouldSubmitStatusReasonWhenStatusSaveClicked', async () => {
+  it('shouldSubmitActivityWhenDialogFormIsValid', async () => {
+    const onLogActivity = vi.fn()
+    render(
+      <LeadDetailPanel
+        lead={leadDetail}
+        referenceData={referenceData}
+        canAssign
+        onStatusChange={vi.fn()}
+        onAssign={vi.fn()}
+        onLogActivity={onLogActivity}
+      />,
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Log Activity' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Log activity' })
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: 'Summary' }),
+      'Called customer from panel',
+    )
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: 'Notes' }),
+      'Customer wants a Saturday appointment',
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Activity' }))
+
+    expect(onLogActivity).toHaveBeenCalledWith(
+      leadDetail.id,
+      expect.objectContaining({
+        type: 'NOTE',
+        summary: 'Called customer from panel',
+        notes: 'Customer wants a Saturday appointment',
+        occurredAt: expect.any(String),
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Log activity' })).not.toBeInTheDocument(),
+    )
+  })
+
+  it('shouldOpenStatusDialogWhenChangeStatusActionClicked', async () => {
+    render(
+      <LeadDetailPanel
+        lead={leadDetail}
+        referenceData={referenceData}
+        canAssign
+        onStatusChange={vi.fn()}
+        onAssign={vi.fn()}
+        onLogActivity={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByLabelText('Lead status')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Change Status' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Change lead status' })
+    expect(within(dialog).getByLabelText('Lead status')).toBeInTheDocument()
+    expect(within(dialog).getByRole('textbox', { name: 'Status reason' })).toBeInTheDocument()
+  })
+
+  it('shouldUpdateStatusWithoutConfirmationWhenNextStatusIsContacted', async () => {
     const onStatusChange = vi.fn()
     render(
       <LeadDetailPanel
@@ -54,15 +158,50 @@ describe('LeadDetailPanel', () => {
       />,
     )
 
-    await userEvent.click(screen.getByLabelText('Lead status'))
+    await userEvent.click(screen.getByRole('button', { name: 'Change Status' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Change lead status' })
+    await userEvent.click(within(dialog).getByLabelText('Lead status'))
     await userEvent.click(await screen.findByRole('option', { name: 'Contacted' }))
-    await userEvent.type(screen.getByLabelText('Status reason'), 'Customer replied by email')
-    await userEvent.click(screen.getByRole('button', { name: 'Save Status' }))
+    await userEvent.type(within(dialog).getByLabelText('Status reason'), 'Customer replied by email')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Status' }))
 
     expect(onStatusChange).toHaveBeenCalledWith(
       '70000000-0000-0000-0000-000000000001',
       'CONTACTED',
       'Customer replied by email',
+    )
+    expect(screen.queryByRole('dialog', { name: 'Confirm status change' })).not.toBeInTheDocument()
+  })
+
+  it('shouldRequireConfirmationWhenNextStatusIsClosedWon', async () => {
+    const onStatusChange = vi.fn()
+    render(
+      <LeadDetailPanel
+        lead={{ ...leadDetail, status: 'APPOINTMENT_SET' }}
+        referenceData={referenceData}
+        canAssign
+        onStatusChange={onStatusChange}
+        onAssign={vi.fn()}
+        onLogActivity={vi.fn()}
+      />,
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Change Status' }))
+    const statusDialog = await screen.findByRole('dialog', { name: 'Change lead status' })
+    await userEvent.click(within(statusDialog).getByLabelText('Lead status'))
+    await userEvent.click(await screen.findByRole('option', { name: 'Closed Won' }))
+    await userEvent.click(within(statusDialog).getByRole('button', { name: 'Save Status' }))
+
+    const confirmDialog = await screen.findByRole('dialog', { name: 'Confirm status change' })
+    expect(within(confirmDialog).getByText(/Sam Taylor will be marked as Closed Won/)).toBeInTheDocument()
+    expect(onStatusChange).not.toHaveBeenCalled()
+
+    await userEvent.click(within(confirmDialog).getByRole('button', { name: 'Confirm Status Change' }))
+
+    expect(onStatusChange).toHaveBeenCalledWith(
+      '70000000-0000-0000-0000-000000000001',
+      'CLOSED_WON',
+      undefined,
     )
   })
 
@@ -78,7 +217,10 @@ describe('LeadDetailPanel', () => {
       />,
     )
 
-    await userEvent.click(screen.getByLabelText('Lead status'))
+    await userEvent.click(screen.getByRole('button', { name: 'Change Status' }))
+    await userEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Change lead status' })).getByLabelText('Lead status'),
+    )
 
     expect(await screen.findByRole('option', { name: 'New' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Contacted' })).toBeInTheDocument()
@@ -100,7 +242,10 @@ describe('LeadDetailPanel', () => {
       />,
     )
 
-    await userEvent.click(screen.getByLabelText('Lead status'))
+    await userEvent.click(screen.getByRole('button', { name: 'Change Status' }))
+    await userEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Change lead status' })).getByLabelText('Lead status'),
+    )
 
     expect(await screen.findByRole('option', { name: 'Closed Won' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Contacted' })).not.toBeInTheDocument()
@@ -120,10 +265,12 @@ describe('LeadDetailPanel', () => {
       />,
     )
 
-    await userEvent.click(screen.getByLabelText('Lead status'))
+    await userEvent.click(screen.getByRole('button', { name: 'Change Status' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Change lead status' })
+    await userEvent.click(within(dialog).getByLabelText('Lead status'))
     await userEvent.click(await screen.findByRole('option', { name: 'Contacted' }))
-    fireEvent.change(screen.getByLabelText('Status reason'), { target: { value: 'a'.repeat(2001) } })
-    await userEvent.click(screen.getByRole('button', { name: 'Save Status' }))
+    fireEvent.change(within(dialog).getByLabelText('Status reason'), { target: { value: 'a'.repeat(2001) } })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Status' }))
 
     expect(screen.getByRole('alert')).toHaveTextContent('Status reason must be 2000 characters or fewer.')
     expect(onStatusChange).not.toHaveBeenCalled()
@@ -163,3 +310,16 @@ describe('LeadDetailPanel', () => {
     expect(screen.getByText('Customer replied by email')).toBeInTheDocument()
   })
 })
+
+function leadWithManyActivities(): LeadDetailResponse {
+  return {
+    ...leadDetail,
+    activities: Array.from({ length: 12 }, (_, index) => ({
+      ...leadDetail.activities[0],
+      id: `90000000-0000-0000-0000-${String(index + 1).padStart(12, '0')}`,
+      summary: `Timeline activity ${String(index + 1).padStart(2, '0')}`,
+      occurredAt: `2026-05-29T${String(8 + index).padStart(2, '0')}:10:00Z`,
+      createdAt: `2026-05-29T${String(8 + index).padStart(2, '0')}:11:00Z`,
+    })),
+  }
+}
