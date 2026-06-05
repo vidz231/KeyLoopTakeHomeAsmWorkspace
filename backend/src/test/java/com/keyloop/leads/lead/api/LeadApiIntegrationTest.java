@@ -1,10 +1,12 @@
 package com.keyloop.leads.lead.api;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -17,13 +19,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.keyloop.leads.testsupport.BaseIntegrationTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+@ExtendWith(OutputCaptureExtension.class)
 class LeadApiIntegrationTest extends BaseIntegrationTest {
 
     private static final String ALICE = "20000000-0000-0000-0000-000000000001";
@@ -170,6 +176,21 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void givenDatadogTraceHeadersWhenCallingApiThenRequestIdIsStillEchoed() throws Exception {
+        mockMvc.perform(get("/api/v1/leads")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .header("X-Request-Id", "datadog-trace-request")
+                .header("x-datadog-origin", "rum")
+                .header("x-datadog-trace-id", "123456789")
+                .header("x-datadog-parent-id", "987654321")
+                .header("x-datadog-sampling-priority", "1")
+                .header("traceparent", "00-000000000000000000000000075bcd15-000000003ade68b1-01"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("X-Request-Id", "datadog-trace-request"))
+            .andExpect(jsonPath("$.data.totalItems", greaterThanOrEqualTo(1)));
+    }
+
+    @Test
     void givenManagerWhenReferenceDataRequestedThenDealershipOptionsAreReturned() throws Exception {
         mockMvc.perform(get("/api/v1/reference-data")
                 .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
@@ -202,6 +223,47 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
                 .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization,x-request-id"))
             .andExpect(status().isOk())
             .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:5173"));
+    }
+
+    @Test
+    void givenDatadogTraceHeadersWhenCorsPreflightRunsThenHeadersAreAllowed() throws Exception {
+        mockMvc.perform(options("/api/v1/leads")
+                .header(HttpHeaders.ORIGIN, "http://localhost:5173")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
+                .header(
+                    HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS,
+                    "authorization,x-request-id,x-datadog-origin,x-datadog-trace-id,"
+                        + "x-datadog-parent-id,x-datadog-sampling-priority,traceparent,tracestate,baggage"
+                ))
+            .andExpect(status().isOk())
+            .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:5173"))
+            .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, containsString("x-datadog-trace-id")))
+            .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, containsString("traceparent")));
+    }
+
+    @Test
+    void givenDatadogEnvMissingWhenBackendStartsThenApplicationStillServesHealth() throws Exception {
+        mockMvc.perform(get("/actuator/health"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    @Test
+    void shouldRedactSensitiveValuesWhenJsonRequestLogsAreWritten(CapturedOutput output) throws Exception {
+        mockMvc.perform(get(
+                    "/api/v1/leads?email=sam%40example.com&notes=Customer%20asked%20about%20availability&q=golf"
+                )
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .header("X-Request-Id", "json-log-test"))
+            .andExpect(status().isOk());
+
+        assertThat(output.getOut())
+            .contains("\"message\":\"wide_event\"")
+            .contains("\"request_id\":\"json-log-test\"")
+            .contains("email=[REDACTED]")
+            .contains("notes=[REDACTED]")
+            .doesNotContain("sam@example.com")
+            .doesNotContain("Customer asked about availability");
     }
 
     @Test

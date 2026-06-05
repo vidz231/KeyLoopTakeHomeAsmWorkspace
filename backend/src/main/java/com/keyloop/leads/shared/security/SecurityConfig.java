@@ -3,6 +3,7 @@ package com.keyloop.leads.shared.security;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.keyloop.leads.shared.error.ApiError;
 import com.keyloop.leads.shared.logging.CidLogContext;
+import com.keyloop.leads.shared.logging.TraceIdConstants;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Instant;
@@ -37,6 +38,16 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
+
+    static final List<String> DATADOG_RUM_TRACE_HEADERS = List.of(
+        "x-datadog-origin",
+        "x-datadog-trace-id",
+        "x-datadog-parent-id",
+        "x-datadog-sampling-priority",
+        "traceparent",
+        "tracestate",
+        "baggage"
+    );
 
     private static final String[] OPENAPI_ENDPOINTS = {
         "/swagger-ui.html",
@@ -120,7 +131,7 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(allowedOrigins(environment));
         configuration.setAllowedMethods(List.of("GET", "POST", "PATCH", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("*"));
+        configuration.setAllowedHeaders(allowedRequestHeaders());
         configuration.setExposedHeaders(List.of("X-Request-Id"));
         configuration.setAllowCredentials(true);
 
@@ -141,6 +152,22 @@ public class SecurityConfig {
             .map(String::trim)
             .filter(origin -> !origin.isBlank())
             .toList();
+    }
+
+    private List<String> allowedRequestHeaders() {
+        return List.of(
+            HttpHeaders.AUTHORIZATION,
+            HttpHeaders.CONTENT_TYPE,
+            TraceIdConstants.TRACE_ID_HEADER,
+            "X-CSRF-TOKEN",
+            DATADOG_RUM_TRACE_HEADERS.get(0),
+            DATADOG_RUM_TRACE_HEADERS.get(1),
+            DATADOG_RUM_TRACE_HEADERS.get(2),
+            DATADOG_RUM_TRACE_HEADERS.get(3),
+            DATADOG_RUM_TRACE_HEADERS.get(4),
+            DATADOG_RUM_TRACE_HEADERS.get(5),
+            DATADOG_RUM_TRACE_HEADERS.get(6)
+        );
     }
 
     private boolean isProdProfile(Environment environment) {

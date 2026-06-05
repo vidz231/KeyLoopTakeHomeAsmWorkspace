@@ -15,5 +15,25 @@ services:
     volumes:
       - keyloop-postgres:/var/lib/postgresql/data
 
+  datadog-agent:
+    image: registry.datadoghq.com/agent:7
+    profiles:
+      - observability
+    env_file:
+      - ../.env
+    environment:
+      DD_APM_ENABLED: "true"
+      DD_APM_NON_LOCAL_TRAFFIC: "true"
+      DD_LOGS_ENABLED: "true"
+      DD_DOGSTATSD_NON_LOCAL_TRAFFIC: "true"
+      DD_CONTAINER_EXCLUDE: name:datadog-agent
+    ports:
+      - "8126:8126"
+      - "8125:8125/udp"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /proc/:/host/proc/:ro
+      - /sys/fs/cgroup/:/host/sys/fs/cgroup:ro
+
 volumes:
   keyloop-postgres:

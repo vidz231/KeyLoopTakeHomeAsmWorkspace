@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { initializeDatadogRum } from '@/lib/datadog-rum'
 import {
   envelope,
   leadDetail,
@@ -25,6 +26,23 @@ describe('App auth flow', () => {
   })
 
   it('shouldShowDashboardWhenLoginSucceeds', async () => {
+    vi.stubGlobal('fetch', authFetchMock({ initialMeStatus: 401 }))
+
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByRole('heading', { name: 'Lead Inbox' })).toBeInTheDocument()
+  })
+
+  it('givenDatadogRumConfiguredWhenDashboardLoadsThenAuthFlowStillWorks', async () => {
+    initializeDatadogRum({
+      VITE_DATADOG_APPLICATION_ID: 'rum-app-id',
+      VITE_DATADOG_CLIENT_TOKEN: 'rum-client-token',
+    }, {
+      init: vi.fn(),
+      startSessionReplayRecording: vi.fn(),
+    }, window.location.origin)
     vi.stubGlobal('fetch', authFetchMock({ initialMeStatus: 401 }))
 
     render(<App />)

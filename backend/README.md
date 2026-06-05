@@ -1,6 +1,6 @@
 # Keyloop Scenario C - Sales Lead Management Tool
 
-This folder implements **Scenario C: The Sales Lead Management Tool** from the Keyloop technical assessment. The backend is a Spring Boot API with PostgreSQL persistence, Flyway migrations, RBAC, request tracing, and tests for the core lead-management flows. The workspace root also includes a React + Vite dashboard client in `../frontend`.
+This folder implements **Scenario C: The Sales Lead Management Tool** from the Keyloop technical assessment. The backend is a Spring Boot API with PostgreSQL persistence, Flyway migrations, RBAC, request tracing, Datadog-ready observability, and tests for the core lead-management flows. The workspace root also includes a React + Vite dashboard client in `../frontend`.
 
 ## What It Builds
 
@@ -44,6 +44,7 @@ Application services do not import API or infrastructure classes. That rule is c
 | MapStruct | Compile-time mapper generation for application response mapping without hand-written boilerplate. |
 | React + Vite | Implemented dashboard client in `../frontend`, using shadcn/ui components and service-based API access. |
 | Docker Compose | Repeatable local PostgreSQL setup. |
+| Datadog | Optional full-stack observability through Browser RUM, Java APM, JSON logs, and unified service tags loaded from the workspace root `.env`. |
 | Springdoc OpenAPI | Reviewer-friendly API exploration outside production. |
 
 ## Build, Run, And Test
@@ -58,6 +59,57 @@ Run the backend:
 
 ```bash
 SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
+```
+
+Run PostgreSQL and the Datadog Agent from the shared workspace `.env`:
+
+```bash
+docker compose --profile observability up -d
+DD_AGENT_HOST=localhost SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
+```
+
+The Agent reads `DD_API_KEY` and `DD_SITE` from `../.env`. Keep `DD_SITE` aligned with the Datadog account for the API key, for example `us5.datadoghq.com` for a US5 account. The backend also imports the root env through Spring config, but `DD_API_KEY` is only for the Agent and must not be exposed to the frontend.
+
+When the backend runs with `dd-java-agent`, JSON logs include the existing `request_id` plus agent-injected `dd.trace_id`, `dd.span_id`, `dd.service`, `dd.env`, and `dd.version`. Do not statically add those `dd.*` fields in Spring logging config; the Java agent owns them for Docker/APM log correlation.
+
+### Datadog Docker Smoke
+
+Use this smoke when validating the observability profile with a real Datadog account. It checks the secret without printing it, starts PostgreSQL plus the Datadog Agent, runs the API image with the Java agent, and verifies that health and trace-header requests still work.
+
+```bash
+set -a && source ../.env && set +a
+test -n "$DD_API_KEY" && test -n "$DD_SITE"
+curl -sS -H "DD-API-KEY: $DD_API_KEY" "https://api.${DD_SITE}/api/v1/validate"
+
+docker compose --profile observability up -d postgres datadog-agent
+docker build -t keyloop-lead-management-api:datadog-smoke .
+docker run -d --name keyloop-api-datadog-smoke \
+  --network backend_default \
+  --env-file ../.env \
+  -e SPRING_PROFILES_ACTIVE=local \
+  -e SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/keyloop \
+  -e SPRING_DATASOURCE_USERNAME=keyloop \
+  -e SPRING_DATASOURCE_PASSWORD=keyloop \
+  -e DD_AGENT_HOST=datadog-agent \
+  -e DD_TRACE_AGENT_PORT=8126 \
+  -e DD_TRACE_ENABLED=true \
+  -e DD_TRACE_STARTUP_LOGS=true \
+  -e DD_LOGS_INJECTION=true \
+  -p 8081:8080 \
+  keyloop-lead-management-api:datadog-smoke
+
+curl -sS http://localhost:8081/actuator/health
+curl -sS \
+  -H "Authorization: Bearer user:20000000-0000-0000-0000-000000000001" \
+  -H "X-Request-Id: datadog-smoke-1" \
+  -H "x-datadog-trace-id: 123456789" \
+  -H "x-datadog-parent-id: 987654321" \
+  http://localhost:8081/api/v1/leads
+docker exec datadog-agent agent status
+docker logs keyloop-api-datadog-smoke
+
+docker rm -f keyloop-api-datadog-smoke
+docker compose --profile observability rm -sf datadog-agent
 ```
 
 Run tests:

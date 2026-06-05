@@ -8,6 +8,7 @@ React + Vite + TypeScript dashboard for the Keyloop lead-management backend.
 - Vite
 - shadcn/ui source components
 - TanStack Query
+- Datadog Browser RUM
 - Vitest + Testing Library
 - Playwright
 
@@ -22,6 +23,15 @@ npm run e2e
 ```
 
 The development server runs on `http://localhost:5173` and proxies `/api` to the backend at `http://localhost:8080`.
+
+## Datadog RUM
+
+The frontend reads Datadog settings from the workspace root `.env` through Vite's `envDir`. Only `VITE_DATADOG_*` values are available to browser code.
+
+- Required to enable RUM: `VITE_DATADOG_APPLICATION_ID` and `VITE_DATADOG_CLIENT_TOKEN`.
+- Optional defaults: `VITE_DATADOG_SITE=datadoghq.com`, `VITE_DATADOG_ENV=local`, `VITE_DATADOG_SERVICE=keyloop-leads-frontend`, `VITE_DATADOG_TRACE_SAMPLE_RATE=20`.
+- Session Replay defaults to `0` so reviewer/demo sessions are not recorded unless deliberately enabled.
+- API calls keep the existing `X-Request-Id` header while Datadog injects first-party trace headers for `/api/**`.
 
 ## Demo Login
 

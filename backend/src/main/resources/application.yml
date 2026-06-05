@@ -3,7 +3,7 @@ spring:
     name: keyloop-lead-management
   config:
     import:
-      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
   jackson:
     time-zone: UTC
   datasource:
@@ -36,8 +36,9 @@ management:
       enabled: true
 
 logging:
-  pattern:
-    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5p ${PID:- } --- [${spring.application.name:}] [%15.15t] %-40.40logger{39} [CID:%X{traceId}]: %m%n${LOG_EXCEPTION_CONVERSION_WORD:%wEx}"
+  structured:
+    format:
+      console: logstash
   level:
     root: INFO
     org.springframework: INFO
@@ -45,7 +46,7 @@ logging:
 info:
   app:
     name: ${spring.application.name}
-    version: 0.0.1-SNAPSHOT
+    version: 0.0.1-snapshot
     commit-hash: unknown
 
 springdoc:

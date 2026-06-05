@@ -14,15 +14,22 @@ RUN ./gradlew --no-daemon bootJar && \
 
 FROM eclipse-temurin:21-jre-alpine
 
+ARG DATADOG_JAVA_AGENT_URL=https://dtdg.co/latest-java-tracer
+
 RUN addgroup -S keyloop && adduser -S keyloop -G keyloop
 
 WORKDIR /app
 
 COPY --from=build /tmp/app.jar ./app.jar
 
+RUN wget -q -O /app/dd-java-agent.jar "$DATADOG_JAVA_AGENT_URL"
+
 USER keyloop
 
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError"
+ENV DD_SERVICE=keyloop-lead-management-api
+ENV DD_VERSION=0.0.1-snapshot
+ENV DD_LOGS_INJECTION=true
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError -javaagent:/app/dd-java-agent.jar"
 
 EXPOSE 8080
 

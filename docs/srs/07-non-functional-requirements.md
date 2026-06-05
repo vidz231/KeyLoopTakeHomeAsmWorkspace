@@ -14,12 +14,18 @@
 - NFR-007: The system shall log request start/end metadata with method, path, sanitized query, status, duration, service, environment, and request id.
 - NFR-008: The system shall not log PII or secrets such as email, phone, inquiry messages, activity notes, bearer tokens, or cookies.
 - NFR-009: Actuator shall expose `health` and `info`.
+- NFR-020: Datadog telemetry shall be optional and disabled when required Datadog environment values are absent.
+- NFR-021: Datadog secrets shall be loaded only from the workspace root `.env`; frontend code shall only receive browser-safe `VITE_DATADOG_*` values.
+- NFR-022: The Docker Datadog Agent shall read `DD_API_KEY` and `DD_SITE` from the workspace root `.env` so the API key and Datadog site stay paired.
 
 ## Logging And Trace Strategy
 
 - Use `X-Request-Id`; generate one if absent, store it in MDC as `traceId`, and echo it in every response.
-- Console log pattern includes `[CID:%X{traceId}]`.
-- Request logs use metadata-only `wide_event phase=start/end` events with method, path, sanitized query, status, duration, service, environment, and request id.
+- Console logs use Spring Boot structured `logstash` JSON. MDC includes `traceId` and `request_id`.
+- Request logs use metadata-only `wide_event` JSON fields with method, path, sanitized query, status, duration, service, environment, version, and request id.
+- Datadog Java Agent configuration uses unified service tags: `DD_SERVICE`, `DD_ENV`, and `DD_VERSION`.
+- In Datadog-enabled runtime, `dd.trace_id`, `dd.span_id`, `dd.service`, `dd.env`, and `dd.version` are injected by `dd-java-agent`; Spring logging config must not statically add duplicate `dd.*` keys.
+- Datadog Browser RUM captures dashboard views/resources/errors and injects first-party trace headers for `/api/**` calls when `VITE_DATADOG_APPLICATION_ID` and `VITE_DATADOG_CLIENT_TOKEN` are present.
 - Service logs use metadata-only start/end/error events in the lead services. They log IDs, status values, counts, and durations only.
 - PII and secrets are not logged: email, phone, inquiry messages, activity notes, bearer tokens, and cookies are redacted or omitted.
 - Error responses use `ApiError` and include `requestId` so logs and client errors can be correlated.
