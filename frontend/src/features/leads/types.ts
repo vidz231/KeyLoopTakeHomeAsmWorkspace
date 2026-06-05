@@ -24,7 +24,7 @@ export type LeadChangedEvent = {
 
 export type LeadPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'
 
-export type LeadActivityType = 'CALL' | 'EMAIL' | 'SMS' | 'NOTE' | 'MEETING'
+export type LeadActivityType = 'CALL' | 'EMAIL' | 'SMS' | 'NOTE' | 'MEETING' | 'STATUS_CHANGE'
 
 export type CampaignStatus = 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ENDED'
 
@@ -101,6 +101,8 @@ export type LeadActivityResponse = {
   notes?: string | null
   occurredAt: string
   nextFollowUpAt?: string | null
+  previousStatus?: LeadStatus | null
+  newStatus?: LeadStatus | null
   createdAt: string
 }
 
@@ -113,6 +115,8 @@ export type LeadSummaryResponse = {
   source: LeadSourceResponse
   campaign?: CampaignResponse | null
   activeAssignment?: LeadAssignmentResponse | null
+  lastActivity: LeadActivityResponse | null
+  nextFollowUpAt: string | null
   receivedAt: string
   createdAt: string
   updatedAt: string
@@ -193,6 +197,11 @@ export type CreateLeadActivityRequest = {
   notes?: string
   occurredAt?: string
   nextFollowUpAt?: string
+}
+
+export type UpdateLeadStatusRequest = {
+  status: LeadStatus
+  reason?: string
 }
 
 export type CreateLeadRequest = {

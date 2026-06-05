@@ -44,6 +44,14 @@ public class LeadActivity {
     @Column(name = "next_follow_up_at")
     private Instant nextFollowUpAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "previous_status", length = 40)
+    private LeadStatus previousStatus;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "new_status", length = 40)
+    private LeadStatus newStatus;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -59,6 +67,20 @@ public class LeadActivity {
         Instant occurredAt,
         Instant nextFollowUpAt
     ) {
+        this(lead, actor, type, summary, notes, occurredAt, nextFollowUpAt, null, null);
+    }
+
+    private LeadActivity(
+        Lead lead,
+        AppUser actor,
+        LeadActivityType type,
+        String summary,
+        String notes,
+        Instant occurredAt,
+        Instant nextFollowUpAt,
+        LeadStatus previousStatus,
+        LeadStatus newStatus
+    ) {
         this.id = UUID.randomUUID();
         this.lead = lead;
         this.actor = actor;
@@ -67,6 +89,29 @@ public class LeadActivity {
         this.notes = notes;
         this.occurredAt = occurredAt == null ? Instant.now() : occurredAt;
         this.nextFollowUpAt = nextFollowUpAt;
+        this.previousStatus = previousStatus;
+        this.newStatus = newStatus;
+    }
+
+    public static LeadActivity statusChange(
+        Lead lead,
+        AppUser actor,
+        LeadStatus previousStatus,
+        LeadStatus newStatus,
+        String reason,
+        Instant occurredAt
+    ) {
+        return new LeadActivity(
+            lead,
+            actor,
+            LeadActivityType.STATUS_CHANGE,
+            "Status changed from " + previousStatus + " to " + newStatus,
+            reason,
+            occurredAt,
+            null,
+            previousStatus,
+            newStatus
+        );
     }
 
     @PrePersist
@@ -106,6 +151,14 @@ public class LeadActivity {
 
     public Instant getNextFollowUpAt() {
         return nextFollowUpAt;
+    }
+
+    public LeadStatus getPreviousStatus() {
+        return previousStatus;
+    }
+
+    public LeadStatus getNewStatus() {
+        return newStatus;
     }
 
     public Instant getCreatedAt() {

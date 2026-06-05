@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +27,7 @@ import com.keyloop.leads.lead.domain.Customer;
 import com.keyloop.leads.lead.domain.Dealership;
 import com.keyloop.leads.lead.domain.Lead;
 import com.keyloop.leads.lead.domain.LeadActivity;
+import com.keyloop.leads.lead.domain.LeadActivityType;
 import com.keyloop.leads.lead.domain.LeadPriority;
 import com.keyloop.leads.lead.domain.LeadSource;
 import com.keyloop.leads.lead.domain.LeadStatus;
@@ -196,24 +198,59 @@ class DefaultLeadServiceTest {
     }
 
     @Test
-    void shouldPublishLeadChangedEventWhenStatusChanges() {
+    void shouldCreateStatusChangeActivityWhenStatusChanges() {
+        UUID leadId = UUID.randomUUID();
+        AppUser salesperson = user(UserRole.SALES);
+        Lead lead = mock(Lead.class);
+        ArgumentCaptor<LeadActivity> activityCaptor = ArgumentCaptor.forClass(LeadActivity.class);
+        when(authenticatedUserService.currentUser(any())).thenReturn(salesperson);
+        when(leadPort.findById(leadId)).thenReturn(Optional.of(lead));
+        when(leadAccessPolicy.canUpdateStatus(salesperson, lead)).thenReturn(true);
+        when(lead.getId()).thenReturn(leadId);
+        when(lead.getStatus()).thenReturn(LeadStatus.NEW, LeadStatus.CONTACTED);
+
+        service.updateStatus(
+            authentication(salesperson),
+            leadId,
+            new UpdateLeadStatusCommand(LeadStatus.CONTACTED, "Customer replied by email")
+        );
+
+        verify(lead).updateStatus(LeadStatus.CONTACTED);
+        verify(leadPort).save(lead);
+        verify(leadActivityPort).save(activityCaptor.capture());
+        LeadActivity activity = activityCaptor.getValue();
+        assertThat(activity.getType()).isEqualTo(LeadActivityType.STATUS_CHANGE);
+        assertThat(activity.getPreviousStatus()).isEqualTo(LeadStatus.NEW);
+        assertThat(activity.getNewStatus()).isEqualTo(LeadStatus.CONTACTED);
+        assertThat(activity.getNotes()).isEqualTo("Customer replied by email");
+        assertThat(activity.getSummary()).isEqualTo("Status changed from NEW to CONTACTED");
+        verify(leadStatusNotificationService).notifyStatusChanged(salesperson, lead, LeadStatus.NEW);
+        verify(leadRealtimeService).publishStatusChanged(lead, LeadStatus.NEW, LeadStatus.CONTACTED);
+    }
+
+    @Test
+    void shouldSkipStatusChangeActivityWhenStatusIsUnchanged() {
         UUID leadId = UUID.randomUUID();
         AppUser salesperson = user(UserRole.SALES);
         Lead lead = mock(Lead.class);
         when(authenticatedUserService.currentUser(any())).thenReturn(salesperson);
         when(leadPort.findById(leadId)).thenReturn(Optional.of(lead));
         when(leadAccessPolicy.canUpdateStatus(salesperson, lead)).thenReturn(true);
-        when(lead.getStatus()).thenReturn(LeadStatus.NEW, LeadStatus.CONTACTED);
+        when(lead.getId()).thenReturn(leadId);
+        when(lead.getStatus()).thenReturn(LeadStatus.CONTACTED);
+        when(leadActivityPort.findTimelineByLeadId(leadId)).thenReturn(List.of());
 
         service.updateStatus(
             authentication(salesperson),
             leadId,
-            new UpdateLeadStatusCommand(LeadStatus.CONTACTED)
+            new UpdateLeadStatusCommand(LeadStatus.CONTACTED, "No change")
         );
 
-        verify(lead).updateStatus(LeadStatus.CONTACTED);
-        verify(leadPort).save(lead);
-        verify(leadRealtimeService).publishStatusChanged(lead, LeadStatus.NEW, LeadStatus.CONTACTED);
+        verify(lead, never()).updateStatus(LeadStatus.CONTACTED);
+        verify(leadPort, never()).save(lead);
+        verify(leadActivityPort, never()).save(any(LeadActivity.class));
+        verify(leadStatusNotificationService, never()).notifyStatusChanged(any(), any(), any());
+        verify(leadRealtimeService, never()).publishStatusChanged(any(), any(), any());
     }
 
     @Test
@@ -254,21 +291,28 @@ class DefaultLeadServiceTest {
     }
 
     @Test
-    void shouldPublishStatusNotificationWhenStatusUpdated() {
+    void shouldRejectStatusChangeWhenUserCannotUpdateLead() {
         UUID leadId = UUID.randomUUID();
         AppUser salesperson = user(UserRole.SALES);
         Lead lead = mock(Lead.class);
-        when(lead.getStatus()).thenReturn(LeadStatus.NEW, LeadStatus.CONTACTED);
         when(authenticatedUserService.currentUser(any())).thenReturn(salesperson);
         when(leadPort.findById(leadId)).thenReturn(Optional.of(lead));
-        when(leadAccessPolicy.canUpdateStatus(salesperson, lead)).thenReturn(true);
-        when(leadActivityPort.findTimelineByLeadId(leadId)).thenReturn(List.of());
+        when(leadAccessPolicy.canUpdateStatus(salesperson, lead)).thenReturn(false);
 
-        service.updateStatus(authentication(salesperson), leadId, new UpdateLeadStatusCommand(LeadStatus.CONTACTED));
+        assertThatThrownBy(() -> service.updateStatus(
+            authentication(salesperson),
+            leadId,
+            new UpdateLeadStatusCommand(LeadStatus.CONTACTED, "Unauthorized")
+        ))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
+            .isEqualTo(HttpStatus.FORBIDDEN);
 
-        verify(lead).updateStatus(LeadStatus.CONTACTED);
-        verify(leadPort).save(lead);
-        verify(leadStatusNotificationService).notifyStatusChanged(salesperson, lead, LeadStatus.NEW);
+        verify(lead, never()).updateStatus(any());
+        verify(leadPort, never()).save(any());
+        verify(leadActivityPort, never()).save(any());
+        verify(leadStatusNotificationService, never()).notifyStatusChanged(any(), any(), any());
+        verify(leadRealtimeService, never()).publishStatusChanged(any(), any(), any());
     }
 
     @Test

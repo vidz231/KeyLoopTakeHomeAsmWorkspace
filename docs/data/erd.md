@@ -31,7 +31,7 @@ erDiagram
 | `campaigns` | Marketing attribution | `id uuid pk`, `dealership_id fk`, `name`, `status`, `starts_at`, `ends_at`, audit timestamps |
 | `leads` | Core sales lead | `id uuid pk`, dealership/customer/vehicle/source/campaign FKs, `status`, `priority`, `inquiry_message`, `received_at`, audit timestamps |
 | `lead_assignments` | Assignment history | `id uuid pk`, `lead_id fk`, `assigned_to_user_id fk`, `assigned_by_user_id fk`, `assigned_at`, `ended_at` |
-| `lead_activities` | Follow-up log | `id uuid pk`, `lead_id fk`, `actor_user_id fk`, `type`, `summary`, `notes`, `occurred_at`, `next_follow_up_at`, `created_at` |
+| `lead_activities` | Follow-up and status audit log | `id uuid pk`, `lead_id fk`, `actor_user_id fk`, `type`, `summary`, `notes`, `occurred_at`, `next_follow_up_at`, `previous_status`, `new_status`, `created_at` |
 | `notifications` | Persistent lead status notifications | `id uuid pk`, `recipient_user_id fk`, `lead_id fk`, `actor_user_id fk`, `type`, `payload jsonb`, `created_at`, `read_at`, `expires_at` |
 
 ## Normalization Notes

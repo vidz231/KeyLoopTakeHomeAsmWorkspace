@@ -86,6 +86,84 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void givenLeadActivitiesWhenInboxLoadedThenLastActivityAndNextFollowUpAreReturned() throws Exception {
+        MvcResult createResult = mockMvc.perform(post("/api/v1/leads")
+                .header(HttpHeaders.AUTHORIZATION, bearer(WEBSITE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "customer": {
+                        "firstName": "Scan",
+                        "lastName": "Metadata",
+                        "email": "scan.metadata@example.com",
+                        "phone": "+447700900099"
+                      },
+                      "vehicle": {
+                        "vin": "SCAN000000000001",
+                        "make": "BMW",
+                        "model": "iX",
+                        "modelYear": 2026,
+                        "registrationNumber": "KL26 SCN"
+                      },
+                      "sourceCode": "WEB",
+                      "campaignId": "%s",
+                      "receivedAt": "2026-06-01T08:00:00Z"
+                    }
+                    """.formatted(CAMPAIGN)))
+            .andExpect(status().isOk())
+            .andReturn();
+        String leadId = JsonPath.read(createResult.getResponse().getContentAsString(), "$.data.id");
+
+        mockMvc.perform(post("/api/v1/leads/{leadId}/activities", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "type": "EMAIL",
+                      "summary": "Sent first scan follow-up",
+                      "occurredAt": "2026-06-01T08:10:00Z",
+                      "nextFollowUpAt": "2026-06-02T09:00:00Z"
+                    }
+                    """))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/leads/{leadId}/activities", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "type": "CALL",
+                      "summary": "Called scan lead",
+                      "occurredAt": "2026-06-01T08:20:00Z",
+                      "nextFollowUpAt": "2026-06-02T10:00:00Z"
+                    }
+                    """))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/leads")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .param("q", "scan.metadata@example.com"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.totalItems").value(1))
+            .andExpect(jsonPath("$.data.items[0].id").value(leadId))
+            .andExpect(jsonPath("$.data.items[0].lastActivity.summary").value("Called scan lead"))
+            .andExpect(jsonPath("$.data.items[0].lastActivity.nextFollowUpAt").value("2026-06-02T10:00:00Z"))
+            .andExpect(jsonPath("$.data.items[0].nextFollowUpAt").value("2026-06-02T09:00:00Z"));
+    }
+
+    @Test
+    void givenLeadWithoutActivitiesWhenInboxLoadedThenActivityFieldsAreEmpty() throws Exception {
+        mockMvc.perform(get("/api/v1/leads")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .param("q", "casey.morgan@example.com"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.totalItems").value(1))
+            .andExpect(jsonPath("$.data.items[0].id").value(LEAD_UNASSIGNED))
+            .andExpect(jsonPath("$.data.items[0].lastActivity").doesNotExist())
+            .andExpect(jsonPath("$.data.items[0].nextFollowUpAt").doesNotExist());
+    }
+
+    @Test
     void givenLeadWithActivitiesWhenDetailsRequestedThenActivitiesAreChronological() throws Exception {
         mockMvc.perform(get("/api/v1/leads/{leadId}", LEAD_ASSIGNED_TO_ALICE)
                 .header(HttpHeaders.AUTHORIZATION, bearer(ALICE)))
@@ -126,6 +204,99 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
                 .header("X-Request-Id", "outside-access-test"))
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.requestId").value("outside-access-test"));
+    }
+
+    @Test
+    void givenAuthorizedUserWhenStatusChangesThenLeadStatusAndActivityTimelineAreUpdated() throws Exception {
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "status": "CONTACTED",
+                      "reason": "Customer confirmed email follow-up."
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("CONTACTED"))
+            .andExpect(jsonPath("$.data.activities[*].type", hasItem("STATUS_CHANGE")))
+            .andExpect(jsonPath("$.data.activities[*].summary", hasItem("Status changed from NEW to CONTACTED")))
+            .andExpect(jsonPath("$.data.activities[*].notes", hasItem("Customer confirmed email follow-up.")))
+            .andExpect(jsonPath("$.data.activities[*].previousStatus", hasItem("NEW")))
+            .andExpect(jsonPath("$.data.activities[*].newStatus", hasItem("CONTACTED")))
+            .andExpect(jsonPath("$.data.lastActivity.type").value("STATUS_CHANGE"))
+            .andExpect(jsonPath("$.data.lastActivity.previousStatus").value("NEW"))
+            .andExpect(jsonPath("$.data.lastActivity.newStatus").value("CONTACTED"));
+    }
+
+    @Test
+    void givenSameStatusWhenStatusUpdateRunsThenNoDuplicateStatusActivityIsCreated() throws Exception {
+        MvcResult result = mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_BOB)
+                .header(HttpHeaders.AUTHORIZATION, bearer(BOB))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "status": "CONTACTED",
+                      "reason": "Already contacted."
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("CONTACTED"))
+            .andReturn();
+
+        List<String> statusActivities = JsonPath.read(
+            result.getResponse().getContentAsString(),
+            "$.data.activities[?(@.type == 'STATUS_CHANGE')].id"
+        );
+        assertThat(statusActivities).isEmpty();
+    }
+
+    @Test
+    void givenUnauthorizedUserWhenStatusUpdateRunsThenForbiddenReturnedAndTimelineUnchanged() throws Exception {
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(OUTSIDE_SALES))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "status": "CONTACTED",
+                      "reason": "Should not be saved."
+                    }
+                    """))
+            .andExpect(status().isForbidden());
+
+        MvcResult result = mockMvc.perform(get("/api/v1/leads/{leadId}", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("NEW"))
+            .andReturn();
+
+        List<String> statusActivities = JsonPath.read(
+            result.getResponse().getContentAsString(),
+            "$.data.activities[?(@.type == 'STATUS_CHANGE')].id"
+        );
+        assertThat(statusActivities).isEmpty();
+    }
+
+    @Test
+    void givenStatusChangeActivityWhenDetailFetchedThenPreviousAndNewStatusAreReturned() throws Exception {
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "status": "CONTACTED",
+                      "reason": "Customer asked for appointment slots."
+                    }
+                    """))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/leads/{leadId}", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.activities[*].type", hasItem("STATUS_CHANGE")))
+            .andExpect(jsonPath("$.data.activities[*].previousStatus", hasItem("NEW")))
+            .andExpect(jsonPath("$.data.activities[*].newStatus", hasItem("CONTACTED")))
+            .andExpect(jsonPath("$.data.activities[*].notes", hasItem("Customer asked for appointment slots.")));
     }
 
     @Test
@@ -704,11 +875,15 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
-                      "status": "CONTACTED"
+                      "status": "CONTACTED",
+                      "reason": "Customer confirmed preferred contact time."
                     }
                     """))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.data.status").value("CONTACTED"));
+            .andExpect(jsonPath("$.data.status").value("CONTACTED"))
+            .andExpect(jsonPath("$.data.activities[*].type", hasItem("STATUS_CHANGE")))
+            .andExpect(jsonPath("$.data.activities[*].previousStatus", hasItem("NEW")))
+            .andExpect(jsonPath("$.data.activities[*].newStatus", hasItem("CONTACTED")));
 
         mockMvc.perform(post("/api/v1/leads/{leadId}/activities", leadId)
                 .header(HttpHeaders.AUTHORIZATION, bearer(BOB))
@@ -730,6 +905,7 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
                 .header(HttpHeaders.AUTHORIZATION, bearer(BOB)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.status").value("CONTACTED"))
+            .andExpect(jsonPath("$.data.activities[*].summary", hasItem("Status changed from NEW to CONTACTED")))
             .andExpect(jsonPath("$.data.activities[*].summary", hasItem("Sent business acceptance follow-up")));
     }
 

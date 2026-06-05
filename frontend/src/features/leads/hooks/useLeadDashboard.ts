@@ -22,6 +22,7 @@ import type {
   LeadNotificationResponse,
   LeadStatus,
   NotificationListResponse,
+  UpdateLeadStatusRequest,
 } from '@/features/leads/types'
 
 export function useLeadDashboard(
@@ -97,8 +98,8 @@ export function useLeadMutations() {
   }
 
   const updateStatus = useMutation({
-    mutationFn: ({ leadId, status }: { leadId: string; status: LeadStatus }) =>
-      updateLeadStatus(leadId, status),
+    mutationFn: ({ leadId, request }: { leadId: string; request: UpdateLeadStatusRequest }) =>
+      updateLeadStatus(leadId, request),
     onSuccess: async () => {
       await invalidateLeads()
       toast.success('Lead status updated')

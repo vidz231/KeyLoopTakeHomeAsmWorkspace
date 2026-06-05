@@ -104,6 +104,8 @@ GET /api/v1/leads?status=NEW&sourceCode=WEB&campaignId=<uuid>&assignedUserId=<uu
 
 Sales users only see assigned leads. Managers and admins see dealership leads.
 
+Lead summaries include `lastActivity` and `nextFollowUpAt` so the dashboard can show recent work and pending follow-up without opening every detail sheet. Leads with no activity return `null` for both fields.
+
 ## Lead Realtime Events
 
 ```http
@@ -184,11 +186,12 @@ Reference data includes the current user, active dealership sales users, active 
 
 ```json
 {
-  "status": "CONTACTED"
+  "status": "CONTACTED",
+  "reason": "Customer confirmed email follow-up."
 }
 ```
 
-When the status changes, the backend creates unread notification rows for active `SALES`, `MANAGER`, and `ADMIN` users in the dealership who can read the lead, excluding the actor. Online recipients also receive the persisted notification over the `lead-status-changed` server-sent event.
+When the status changes, the backend creates a `STATUS_CHANGE` activity with actor, previous status, new status, and optional reason in the lead timeline. Same-status requests return the current detail without creating duplicate activity. The backend also creates unread notification rows for active `SALES`, `MANAGER`, and `ADMIN` users in the dealership who can read the lead, excluding the actor. Online recipients receive the persisted notification over the `lead-status-changed` server-sent event.
 
 ## Persistent Notifications
 

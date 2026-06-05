@@ -143,7 +143,11 @@ public class LeadController {
         @PathVariable UUID leadId,
         @Valid @RequestBody UpdateLeadStatusRequest request
     ) {
-        return ApiEnvelope.ok(leadService.updateStatus(authentication, leadId, new UpdateLeadStatusCommand(request.status())));
+        return ApiEnvelope.ok(leadService.updateStatus(
+            authentication,
+            leadId,
+            new UpdateLeadStatusCommand(request.status(), request.reason())
+        ));
     }
 
     @PatchMapping("/{leadId}/assignment")

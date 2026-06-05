@@ -24,6 +24,8 @@ test('givenAuthenticatedManagerWhenDashboardLoadsThenInboxRendersWithoutDetailSh
   await expect(page.getByRole('heading', { name: 'Lead Inbox' })).toBeVisible()
   await expect(page.getByText('Sam Taylor').first()).toBeVisible()
   await expect(page.getByText('2025 BMW i4').first()).toBeVisible()
+  await expect(page.getByRole('table').getByText('Sent initial email')).toBeVisible()
+  await expect(page.getByRole('table').getByText('Not scheduled')).toBeVisible()
   await expect(page.locator('[data-slot="sheet-content"]')).toHaveCount(0)
   await expect(page.getByText('Activity Timeline')).toHaveCount(0)
 })
@@ -47,9 +49,13 @@ test('givenLeadDetailSheetOpenWhenStatusUpdatedThenTableAndSheetRefresh', async 
   await expect(page.getByRole('dialog', { name: 'Lead detail' })).toBeVisible()
   await page.getByLabel('Lead status').click()
   await page.getByRole('option', { name: 'Contacted' }).click()
+  await page.getByLabel('Status reason').fill('Customer confirmed email follow-up.')
+  await page.getByRole('button', { name: 'Save Status' }).click()
 
   await expect(page.getByText('Lead status updated')).toBeVisible()
   await expect(page.getByText('Contacted').first()).toBeVisible()
+  await expect(activityTimeline(page).getByText('Status changed from New to Contacted', { exact: true })).toBeVisible()
+  await expect(page.getByText('Customer confirmed email follow-up.')).toBeVisible()
 })
 
 test('givenLeadDetailSheetOpenWhenRealtimeStatusEventArrivesThenTableAndSheetRefresh', async ({ page }) => {
@@ -83,7 +89,7 @@ test('givenLeadDetailSheetOpenWhenActivitySubmittedThenTimelineAndToastUpdate', 
   await page.getByRole('button', { name: 'Log Activity' }).click()
 
   await expect(page.getByText('Activity logged')).toBeVisible()
-  await expect(page.getByText('Called customer from dashboard')).toBeVisible()
+  await expect(activityTimeline(page).getByText('Called customer from dashboard', { exact: true })).toBeVisible()
 })
 
 test('givenAuthenticatedManagerWhenHeaderSearchEnteredThenInboxRequestsQueryAndShowsFilteredResults', async ({ page }) => {
@@ -288,6 +294,18 @@ async function installApiMocks(
   await page.route('**/api/v1/reference-data', async (route) => {
     await route.fulfill({ json: envelope(referenceData) })
   })
+  await page.route(/\/api\/v1\/notifications(\?.*)?$/, async (route) => {
+    await route.fulfill({ json: envelope(notificationsPage) })
+  })
+  await page.route('**/api/v1/notifications/read-all', async (route) => {
+    await route.fulfill({ json: envelope({ markedRead: notificationsPage.unreadCount, unreadCount: 0 }) })
+  })
+  await page.route('**/api/v1/notifications/*/read', async (route) => {
+    const notificationId = route.request().url().split('/').at(-2)
+    const notification =
+      notificationsPage.items.find((item) => item.notificationId === notificationId) ?? notificationsPage.items[0]
+    await route.fulfill({ json: envelope({ ...notification, readAt: '2026-06-05T09:05:00Z' }) })
+  })
   await page.route('**/api/v1/leads/dashboard-summary', async (route) => {
     await route.fulfill({ json: envelope(summary) })
   })
@@ -345,10 +363,32 @@ async function installApiMocks(
     })
   })
   await page.route('**/api/v1/leads/*/status', async (route) => {
-    const body = route.request().postDataJSON() as { status: LeadDetailResponse['status'] }
-    currentLead = { ...currentLead, status: body.status }
+    const body = route.request().postDataJSON() as {
+      status: LeadDetailResponse['status']
+      reason?: string
+    }
+    const previousStatus = currentLead.status
+    const statusActivity: LeadDetailResponse['activities'][number] = {
+      id: crypto.randomUUID(),
+      actorUserId: miaManager.id,
+      actorDisplayName: miaManager.displayName,
+      type: 'STATUS_CHANGE',
+      summary: `Status changed from ${previousStatus} to ${body.status}`,
+      notes: body.reason,
+      occurredAt: '2026-05-29T09:00:00Z',
+      nextFollowUpAt: null,
+      previousStatus,
+      newStatus: body.status,
+      createdAt: '2026-05-29T09:00:01Z',
+    }
+    currentLead = {
+      ...currentLead,
+      status: body.status,
+      activities: [...currentLead.activities, statusActivity],
+      lastActivity: statusActivity,
+    }
     currentLeads = currentLeads.map((lead) =>
-      lead.id === currentLead.id ? { ...lead, status: body.status } : lead,
+      lead.id === currentLead.id ? { ...lead, status: body.status, lastActivity: statusActivity } : lead,
     )
     await route.fulfill({ json: envelope(currentLead) })
   })
@@ -384,23 +424,27 @@ async function installApiMocks(
       notes?: string
       occurredAt?: string
     }
+    const activity: LeadDetailResponse['activities'][number] = {
+      id: crypto.randomUUID(),
+      actorUserId: miaManager.id,
+      actorDisplayName: miaManager.displayName,
+      type: body.type,
+      summary: body.summary,
+      notes: body.notes,
+      occurredAt: body.occurredAt ?? new Date().toISOString(),
+      nextFollowUpAt: null,
+      previousStatus: null,
+      newStatus: null,
+      createdAt: new Date().toISOString(),
+    }
     currentLead = {
       ...currentLead,
-      activities: [
-        ...currentLead.activities,
-        {
-          id: crypto.randomUUID(),
-          actorUserId: miaManager.id,
-          actorDisplayName: miaManager.displayName,
-          type: body.type,
-          summary: body.summary,
-          notes: body.notes,
-          occurredAt: body.occurredAt ?? new Date().toISOString(),
-          nextFollowUpAt: null,
-          createdAt: new Date().toISOString(),
-        },
-      ],
+      activities: [...currentLead.activities, activity],
+      lastActivity: activity,
     }
+    currentLeads = currentLeads.map((lead) =>
+      lead.id === currentLead.id ? { ...lead, lastActivity: activity } : lead,
+    )
     await route.fulfill({ json: envelope(currentLead.activities.at(-1)) })
   })
   await page.route('**/api/v1/leads/70000000-0000-0000-0000-000000000001', async (route) => {
@@ -424,6 +468,10 @@ async function installApiMocks(
 function latestLeadSearch(api: ApiMocks) {
   const latest = api.leadRequests.at(-1)
   return latest ? latest.searchParams.toString() : ''
+}
+
+function activityTimeline(page: Page) {
+  return page.getByRole('heading', { name: 'Activity Timeline' }).locator('..')
 }
 
 function matchesLeadSearch(lead: LeadSummaryResponse, query: string) {
@@ -461,6 +509,8 @@ const jordanLead: LeadSummaryResponse = {
     modelYear: 2024,
     registrationNumber: 'KL24 JOR',
   },
+  lastActivity: null,
+  nextFollowUpAt: null,
 }
 
 async function installRealtimeEventSource(page: Page) {

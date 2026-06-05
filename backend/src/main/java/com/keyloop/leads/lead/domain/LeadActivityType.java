@@ -5,5 +5,6 @@ public enum LeadActivityType {
     EMAIL,
     SMS,
     NOTE,
-    MEETING
+    MEETING,
+    STATUS_CHANGE
 }

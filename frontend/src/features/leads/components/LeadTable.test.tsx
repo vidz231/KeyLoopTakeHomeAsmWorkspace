@@ -21,6 +21,23 @@ describe('LeadTable', () => {
     expect(screen.getAllByRole('button', { name: 'View details for Sam Taylor' }).length).toBeGreaterThan(0)
   })
 
+  it('shouldRenderLastActivityAndNextFollowUpWhenLeadsAreDisplayed', () => {
+    render(
+      <LeadTable
+        leads={leadsPage}
+        selectedLeadId={undefined}
+        onSelectLead={vi.fn()}
+        onViewLead={vi.fn()}
+        onClearFilters={vi.fn()}
+        filters={{ page: 0, limit: 10 }}
+        onPageChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.getAllByText('Sent initial email').length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/30 May/)[0]).toBeInTheDocument()
+  })
+
   it('shouldCallViewLeadWhenViewDetailsIsClicked', async () => {
     const onViewLead = vi.fn()
     render(

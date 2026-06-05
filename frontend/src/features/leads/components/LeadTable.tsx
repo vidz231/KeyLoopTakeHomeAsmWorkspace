@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { fullName, relativeReceived, vehicleName } from '@/lib/format'
+import { fullName, labelize, relativeReceived, shortDateTime, vehicleName } from '@/lib/format'
 import { hasActiveLeadFilters } from '@/features/leads/lead-filter-utils'
 import type { LeadFilters, LeadSummaryResponse, PagedResponse } from '@/features/leads/types'
 import { PriorityBadge, StatusBadge } from './StatusBadge'
@@ -43,7 +43,7 @@ export function LeadTable({
       {hasLeads ? (
         <>
           <div className="hidden overflow-x-auto md:block">
-            <Table className="min-w-[860px]">
+            <Table className="min-w-[1120px]">
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-10">
@@ -55,6 +55,8 @@ export function LeadTable({
                   <TableHead>Status</TableHead>
                   <TableHead>Priority</TableHead>
                   <TableHead>Assignee</TableHead>
+                  <TableHead>Last Activity</TableHead>
+                  <TableHead>Next Follow-up</TableHead>
                   <TableHead className="text-right">Received</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
@@ -74,9 +76,7 @@ export function LeadTable({
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-col gap-0.5">
-                          <span className="font-medium">
-                            {leadName}
-                          </span>
+                          <span className="font-medium">{leadName}</span>
                           <span className="text-xs text-muted-foreground">
                             {lead.customer.email ?? lead.customer.phone ?? 'No contact'}
                           </span>
@@ -91,6 +91,19 @@ export function LeadTable({
                         <PriorityBadge priority={lead.priority} />
                       </TableCell>
                       <TableCell>{lead.activeAssignment?.assignedToDisplayName ?? 'Unassigned'}</TableCell>
+                      <TableCell>
+                        <div className="flex max-w-[220px] flex-col gap-0.5">
+                          <span className="truncate text-sm">
+                            {lead.lastActivity ? activityDisplayTitle(lead.lastActivity) : 'No activity'}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {lead.lastActivity ? shortDateTime(lead.lastActivity.occurredAt) : 'No timeline yet'}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {lead.nextFollowUpAt ? shortDateTime(lead.nextFollowUpAt) : 'Not scheduled'}
+                      </TableCell>
                       <TableCell className="text-right text-muted-foreground">
                         {relativeReceived(lead.receivedAt)}
                       </TableCell>
@@ -149,6 +162,13 @@ export function LeadTable({
       </div>
     </Card>
   )
+}
+
+function activityDisplayTitle(activity: NonNullable<LeadSummaryResponse['lastActivity']>) {
+  if (activity.type === 'STATUS_CHANGE' && activity.previousStatus && activity.newStatus) {
+    return `Status changed from ${labelize(activity.previousStatus)} to ${labelize(activity.newStatus)}`
+  }
+  return activity.summary
 }
 
 type ViewDetailsButtonProps = {
@@ -221,6 +241,21 @@ function MobileLeadCard({ lead, isSelected, onSelectLead, onViewLead }: MobileLe
           <div>
             <div className="text-xs text-muted-foreground">Source</div>
             <div>{lead.source.name}</div>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="min-w-0">
+            <div className="text-xs text-muted-foreground">Last Activity</div>
+            <div className="truncate">
+              {lead.lastActivity ? activityDisplayTitle(lead.lastActivity) : 'No activity'}
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {lead.lastActivity ? shortDateTime(lead.lastActivity.occurredAt) : 'No timeline yet'}
+            </div>
+          </div>
+          <div>
+            <div className="text-xs text-muted-foreground">Next Follow-up</div>
+            <div>{lead.nextFollowUpAt ? shortDateTime(lead.nextFollowUpAt) : 'Not scheduled'}</div>
           </div>
         </div>
       </div>

@@ -17,6 +17,7 @@ import com.keyloop.leads.lead.domain.AppUser;
 import com.keyloop.leads.lead.domain.Campaign;
 import com.keyloop.leads.lead.domain.Customer;
 import com.keyloop.leads.lead.domain.Lead;
+import com.keyloop.leads.lead.domain.LeadActivity;
 import com.keyloop.leads.lead.domain.LeadPriority;
 import com.keyloop.leads.lead.domain.LeadSource;
 import com.keyloop.leads.lead.domain.LeadStatus;
@@ -24,6 +25,7 @@ import com.keyloop.leads.lead.domain.UserRole;
 import com.keyloop.leads.lead.domain.Vehicle;
 import com.keyloop.leads.shared.logging.CidLogContext;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -118,7 +120,7 @@ public class DefaultLeadService implements LeadService {
             CidLogContext.currentRequestId()
         );
         return new PagedResponse<>(
-            result.getContent().stream().map(mapper::summary).toList(),
+            result.getContent().stream().map(this::summary).toList(),
             safePage,
             safeLimit,
             result.getTotalElements(),
@@ -179,8 +181,25 @@ public class DefaultLeadService implements LeadService {
         Lead lead = lead(leadId);
         require(leadAccessPolicy.canUpdateStatus(user, lead));
         LeadStatus previousStatus = lead.getStatus();
+        if (previousStatus == command.status()) {
+            log.info(
+                "lead_service event=update_status_noop lead_id={} status={} request_id={}",
+                lead.getId(),
+                lead.getStatus(),
+                CidLogContext.currentRequestId()
+            );
+            return mapper.detail(lead, leadActivityPort.findTimelineByLeadId(leadId));
+        }
         lead.updateStatus(command.status());
         leadPort.save(lead);
+        leadActivityPort.save(LeadActivity.statusChange(
+            lead,
+            user,
+            previousStatus,
+            command.status(),
+            normalizeBlank(command.reason()),
+            Instant.now()
+        ));
         leadStatusNotificationService.notifyStatusChanged(user, lead, previousStatus);
 
         log.info(
@@ -261,6 +280,20 @@ public class DefaultLeadService implements LeadService {
     private Lead lead(UUID leadId) {
         return leadPort.findById(leadId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lead not found"));
+    }
+
+    private LeadSummaryResponse summary(Lead lead) {
+        List<LeadActivity> timeline = leadActivityPort.findTimelineByLeadId(lead.getId());
+        LeadActivity lastActivity = timeline.isEmpty() ? null : timeline.get(timeline.size() - 1);
+        return mapper.summary(lead, lastActivity, nextFollowUpAt(timeline));
+    }
+
+    private Instant nextFollowUpAt(List<LeadActivity> timeline) {
+        return timeline.stream()
+            .map(LeadActivity::getNextFollowUpAt)
+            .filter(instant -> instant != null)
+            .min(Instant::compareTo)
+            .orElse(null);
     }
 
     private void require(boolean allowed) {

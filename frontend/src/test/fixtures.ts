@@ -81,7 +81,22 @@ export const referenceData: ReferenceDataResponse = {
     { value: 'EMAIL', label: 'Email' },
     { value: 'SMS', label: 'Sms' },
     { value: 'MEETING', label: 'Meeting' },
+    { value: 'STATUS_CHANGE', label: 'Status Change' },
   ],
+}
+
+export const initialActivity: LeadDetailResponse['activities'][number] = {
+  id: '90000000-0000-0000-0000-000000000001',
+  actorUserId: referenceData.salesUsers[0].id,
+  actorDisplayName: 'Alice Sales',
+  type: 'EMAIL',
+  summary: 'Sent initial email',
+  notes: 'Shared test drive booking link.',
+  occurredAt: '2026-05-29T08:10:00Z',
+  nextFollowUpAt: '2026-05-30T09:00:00Z',
+  previousStatus: null,
+  newStatus: null,
+  createdAt: '2026-05-29T08:11:00Z',
 }
 
 export const leadSummary: LeadSummaryResponse = {
@@ -114,6 +129,8 @@ export const leadSummary: LeadSummaryResponse = {
     assignedAt: '2026-05-29T08:05:00Z',
     endedAt: null,
   },
+  lastActivity: initialActivity,
+  nextFollowUpAt: initialActivity.nextFollowUpAt ?? null,
   receivedAt: '2026-05-29T08:00:00Z',
   createdAt: '2026-05-29T08:00:00Z',
   updatedAt: '2026-05-29T08:00:00Z',
@@ -122,19 +139,7 @@ export const leadSummary: LeadSummaryResponse = {
 export const leadDetail: LeadDetailResponse = {
   ...leadSummary,
   inquiryMessage: 'Interested in a test drive this weekend.',
-  activities: [
-    {
-      id: '90000000-0000-0000-0000-000000000001',
-      actorUserId: referenceData.salesUsers[0].id,
-      actorDisplayName: 'Alice Sales',
-      type: 'EMAIL',
-      summary: 'Sent initial email',
-      notes: 'Shared test drive booking link.',
-      occurredAt: '2026-05-29T08:10:00Z',
-      nextFollowUpAt: '2026-05-30T09:00:00Z',
-      createdAt: '2026-05-29T08:11:00Z',
-    },
-  ],
+  activities: [initialActivity],
 }
 
 export const leadsPage: PagedResponse<LeadSummaryResponse> = {
