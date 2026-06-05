@@ -19,6 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.zaxxer.hikari.HikariDataSource;
 import com.keyloop.leads.lead.application.LeadNotificationInboxService;
 import com.keyloop.leads.lead.application.contract.LeadNotificationContracts.LeadNotificationResponse;
 import com.keyloop.leads.lead.application.contract.LeadRealtimeContracts.LeadChangedEvent;
@@ -30,6 +31,7 @@ import com.keyloop.leads.lead.domain.UserRole;
 import com.keyloop.leads.testsupport.BaseIntegrationTest;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -64,6 +66,7 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     @Autowired OnlineLeadNotificationPort onlineLeadNotificationPort;
     @Autowired LeadNotificationInboxService leadNotificationInboxService;
     @Autowired OnlineLeadEventPort onlineLeadEventPort;
+    @Autowired HikariDataSource dataSource;
 
     @Test
     void givenAssignedLeadWhenSalespersonRequestsInboxThenLeadIsReturned() throws Exception {
@@ -417,6 +420,45 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
             .andReturn();
 
         result.getRequest().getAsyncContext().complete();
+    }
+
+    @Test
+    void givenAuthenticatedUserWhenNotificationStreamRequestedThenTextEventStreamStarts() throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/v1/notifications/stream")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(request().asyncStarted())
+            .andExpect(header().string(HttpHeaders.CONTENT_TYPE, startsWith(MediaType.TEXT_EVENT_STREAM_VALUE)))
+            .andReturn();
+
+        result.getRequest().getAsyncContext().complete();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void givenOpenRealtimeStreamsWhenDashboardSummaryRequestedThenConnectionPoolRemainsAvailable() throws Exception {
+        List<MvcResult> streams = new ArrayList<>();
+
+        try {
+            streams.add(openSseStream("/api/v1/leads/events"));
+            streams.add(openSseStream("/api/v1/notifications/stream"));
+            streams.add(openSseStream("/api/v1/leads/events"));
+            streams.add(openSseStream("/api/v1/notifications/stream"));
+
+            assertThat(dataSource.getHikariPoolMXBean().getActiveConnections())
+                .isLessThan(dataSource.getMaximumPoolSize());
+
+            mockMvc.perform(get("/api/v1/leads/dashboard-summary")
+                    .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalLeads").value(3))
+                .andExpect(jsonPath("$.data.newLeads").value(2))
+                .andExpect(jsonPath("$.data.contactedLeads").value(1))
+                .andExpect(jsonPath("$.data.unassignedLeads").value(1))
+                .andExpect(jsonPath("$.data.followUpsDue", greaterThanOrEqualTo(0)));
+        } finally {
+            streams.forEach(this::completeAsyncRequest);
+        }
     }
 
     @Test
@@ -989,6 +1031,19 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
 
     private String bearer(String userId) {
         return "Bearer user:" + userId;
+    }
+
+    private MvcResult openSseStream(String path) throws Exception {
+        return mockMvc.perform(get(path)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(request().asyncStarted())
+            .andExpect(header().string(HttpHeaders.CONTENT_TYPE, startsWith(MediaType.TEXT_EVENT_STREAM_VALUE)))
+            .andReturn();
+    }
+
+    private void completeAsyncRequest(MvcResult result) {
+        result.getRequest().getAsyncContext().complete();
     }
 
     private String createManagerNotification() throws Exception {
