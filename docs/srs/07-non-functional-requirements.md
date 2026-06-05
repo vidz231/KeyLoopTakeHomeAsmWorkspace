@@ -15,7 +15,7 @@
 - NFR-008: The system shall not log PII or secrets such as email, phone, inquiry messages, activity notes, bearer tokens, or cookies.
 - NFR-009: Actuator shall expose `health` and `info`.
 - NFR-020: Datadog telemetry shall be optional and disabled when required Datadog environment values are absent.
-- NFR-021: Datadog secrets shall be loaded only from the workspace root `.env`; frontend code shall only receive browser-safe `VITE_DATADOG_*` values.
+- NFR-021: The Datadog API key shall be loaded only from the workspace root `.env`; frontend code shall receive only browser-visible `VITE_DATADOG_*` RUM configuration values.
 - NFR-022: The Docker Datadog Agent shall read `DD_API_KEY` and `DD_SITE` from the workspace root `.env` so the API key and Datadog site stay paired.
 
 ## Logging And Trace Strategy

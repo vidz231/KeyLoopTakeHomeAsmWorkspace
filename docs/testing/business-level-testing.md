@@ -16,7 +16,7 @@ As a Keyloop reviewer, I want each documented requirement mapped to business and
 
 Acceptance criteria:
 
-- Given FR-001 through FR-006, when this pack is reviewed, then every functional requirement has a business scenario, REST endpoint, actor, and automated coverage reference.
+- Given FR-001 through FR-010, when this pack is reviewed, then every functional requirement has a business scenario, REST endpoint, actor, and automated coverage reference.
 - Given NFR-001 through NFR-022, when this pack is reviewed, then security, request correlation, logging redaction, architecture boundaries, Datadog observability, Flyway, and build operability have coverage references.
 - Given a documented capability is intentionally future scope, when it appears in the matrix, then the pack marks it as future scope rather than implying it is implemented.
 
@@ -225,14 +225,14 @@ git diff --check
 
 ## Datadog Docker Observability Smoke
 
-The observability profile was smoke-tested with the workspace root `.env` populated for Datadog. The smoke avoids printing secrets, validates that `DD_API_KEY` belongs to the configured `DD_SITE`, starts PostgreSQL plus the Datadog Agent, runs the backend Docker image with `dd-java-agent`, sends API traffic with Datadog RUM trace headers, and checks Agent status.
+The observability profile was smoke-tested with the workspace root `.env` populated for Datadog. The smoke avoids printing secrets, validates that `DD_API_KEY` belongs to the configured `DD_SITE`, starts PostgreSQL, Redis, and the Datadog Agent, runs the backend Docker image with `dd-java-agent`, sends API traffic with Datadog RUM trace headers, and checks Agent status.
 
 Expected evidence:
 
 - Datadog validation API returns `{"valid":true}` for the configured `DD_SITE`.
-- `docker compose --profile observability up -d postgres datadog-agent` keeps PostgreSQL healthy and starts the Agent with `DD_SITE` from `../.env`.
+- `docker compose --profile observability up -d postgres redis datadog-agent` keeps PostgreSQL and Redis healthy and starts the Agent with `DD_SITE` from `../.env`.
 - The API container returns `UP` from `/actuator/health` and returns `200` for `/api/v1/leads` with `X-Request-Id` and Datadog trace headers.
 - API JSON logs contain `request_id`, `dd.trace_id`, `dd.span_id`, `dd.service`, `dd.env`, and `dd.version` without duplicate-field appender failures.
 - `docker exec datadog-agent agent status` shows APM running and traces/spans received from `keyloop-lead-management-api`.
 
-The implementation branch should be `feature/datadog-observability` and target `main`.
+Use this smoke only when validating Datadog with a real account; ordinary docs alignment does not require exposing or printing the Datadog API key.

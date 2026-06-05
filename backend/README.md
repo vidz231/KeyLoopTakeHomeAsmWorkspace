@@ -6,10 +6,13 @@ This folder implements **Scenario C: The Sales Lead Management Tool** from the K
 
 - Lead inbox for salespeople and managers.
 - Lead detail view with customer, vehicle, campaign/source attribution, assignment, and chronological activity history.
-- Follow-up activity logging.
+- Follow-up activity logging, follow-up task scheduling/completion, and automatic `NEW` to `CONTACTED` status progression for customer-contact activity.
 - Manager-only lead assignment/reassignment.
-- Dashboard support endpoints for the React client: current user, reference data, and scoped summary counts.
-- Full CRM-oriented data model with dealerships, users, customers, vehicles, campaigns, sources, leads, assignments, and activities.
+- Manager/admin manual status updates with timeline audit rows.
+- Salesperson closure requests with manager/admin approval or rejection.
+- Persistent lead notifications and Redis-backed Server-Sent Events for realtime dashboard refresh.
+- Dashboard support endpoints for the React client: current user, reference data, scoped summary counts, lead events, and notification streams.
+- Full CRM-oriented data model with dealerships, users, customers, vehicles, campaigns, sources, leads, assignments, activities, follow-up tasks, closure requests, and notifications.
 
 ## Architecture Boundary
 
@@ -189,7 +192,7 @@ I used GenAI as a planning and implementation collaborator, not as an unchecked 
 2. Directed the AI to produce a documentation-first plan with explicit user stories, Given/When/Then acceptance criteria, Mermaid diagrams, ERD, RBAC table, API contract, and test names.
 3. Used the reference Spring backend to align infrastructure, Docker, Flyway, logging, request IDs, and package boundaries.
 4. Verified the generated implementation through backend unit/integration tests, frontend unit/e2e tests, Flyway-backed PostgreSQL schema checks, and build commands.
-5. Refined the implementation to keep controllers thin, business logic in service interfaces, and infrastructure behind repositories.
+5. Refined the implementation to keep controllers thin, business logic in service interfaces, infrastructure behind ports, and Redis/SSE or persistence details outside the application use cases.
 
 Quality ownership remained with the engineer: every AI-generated design decision was checked against the challenge requirements, the repository conventions, and executable tests.
 
@@ -198,5 +201,5 @@ Quality ownership remained with the engineer: every AI-generated design decision
 1. Introduce the chosen Scenario C and why it was selected.
 2. Walk through the context, architecture, sequence, and ERD diagrams.
 3. Show the full-stack app running locally with the Spring API and React dashboard.
-4. Demonstrate lead inbox, lead detail, activity logging, manager assignment, and dashboard support data.
+4. Demonstrate lead inbox, lead detail, activity logging, follow-up tasks, manager assignment, sales closure request, manager review, notifications, and realtime dashboard refresh.
 5. Explain the AI collaboration and verification strategy.

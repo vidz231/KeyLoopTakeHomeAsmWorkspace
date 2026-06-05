@@ -8,18 +8,20 @@ flowchart LR
     Sales["Salesperson"] --> ViewInbox["View Lead Inbox"]
     Sales --> ViewDetail["View Lead Detail"]
     Sales --> LogActivity["Log Follow-up Activity"]
-    Sales --> UpdateStatus["Update Lead Status"]
-    Sales --> ViewNotifications["View Lead Status Notifications"]
+    Sales --> RequestClosure["Request Lead Closure"]
+    Sales --> ViewNotifications["View Lead Notifications"]
     Manager["Manager"] --> ViewInbox
     Manager --> ViewDetail
     Manager --> LogActivity
     Manager --> UpdateStatus
+    Manager --> ReviewClosure["Review Lead Closure"]
     Manager --> ViewNotifications
     Manager --> AssignLead["Assign or Reassign Lead"]
     Admin["Admin"] --> ViewInbox
     Admin --> ViewDetail
     Admin --> LogActivity
     Admin --> UpdateStatus
+    Admin --> ReviewClosure
     Admin --> ViewNotifications
     Admin --> AssignLead
     Admin --> ManageReferenceData["Manage CRM Reference Data"]
@@ -28,7 +30,9 @@ flowchart LR
     ViewInbox --> LeadApi
     ViewDetail --> LeadApi
     LogActivity --> LeadApi
+    RequestClosure --> LeadApi
     UpdateStatus --> LeadApi
+    ReviewClosure --> LeadApi
     ViewNotifications --> LeadApi
     AssignLead --> LeadApi
     ManageReferenceData -.-> CrmSchema["CRM schema + Flyway seed data"]
@@ -52,7 +56,7 @@ flowchart LR
 |---|---|
 | Primary actor | Salesperson, Manager, Admin |
 | Goal | See a paged list of leads that the actor is authorized to work. |
-| Trigger | Actor calls `GET /api/v1/leads` with optional filters for status, source, campaign, assigned user, search text, page, and limit. |
+| Trigger | Actor calls `GET /api/v1/leads` with optional filters for status, source, campaign, assigned user, due follow-up, pending closure request, search text, page, and limit. |
 | Preconditions | Caller is authenticated and active; caller has lead read access; filters contain valid enum/UUID values when supplied. |
 | Main success flow | API validates query parameters, applies RBAC scope, applies filters, loads a page of lead summaries, and returns `PagedResponse<LeadSummaryResponse>`. |
 | Postconditions | No data is mutated; response contains only leads visible to the actor. |
@@ -63,11 +67,11 @@ flowchart LR
 | Field | Description |
 |---|---|
 | Primary actor | Salesperson, Manager, Admin |
-| Goal | Open one lead with customer, vehicle, source, campaign, active assignment, and chronological activity timeline. |
+| Goal | Open one lead with customer, vehicle, source, campaign, active assignment, follow-up tasks, pending closure request state, and chronological activity timeline. |
 | Trigger | Actor calls `GET /api/v1/leads/{leadId}`. |
 | Preconditions | Caller is authenticated and active; lead exists; caller is assigned to the lead or has dealership-level lead access. |
-| Main success flow | API loads the lead aggregate, checks dealership and assignment access, sorts activities by `occurred_at` then `created_at`, and returns `LeadDetailResponse`. |
-| Postconditions | No data is mutated; response contains full lead detail and activity history visible to the actor. |
+| Main success flow | API loads the lead aggregate, checks dealership and assignment access, orders open follow-ups first, exposes pending closure request data when present, sorts activities by `occurred_at` then `created_at`, and returns `LeadDetailResponse`. |
+| Postconditions | No data is mutated; response contains full lead detail, follow-up state, closure request state, and activity history visible to the actor. |
 | Failure paths | Unknown lead returns `404`; lead outside caller scope returns `403` with `requestId`; unauthenticated calls return `401`. |
 
 ## Log Follow-up Activity
@@ -102,7 +106,7 @@ flowchart LR
 | Goal | Let sales provide a formal close reason without directly changing official lead status. |
 | Trigger | Sales calls `POST /api/v1/leads/{leadId}/closure-requests`; manager/admin calls `PATCH /api/v1/leads/{leadId}/closure-requests/{requestId}`. |
 | Preconditions | Sales caller is actively assigned to a non-closed lead; requested status is `CLOSED_WON` or `CLOSED_LOST`; reason is non-blank and max 2000 characters. Reviewer is manager/admin in the same dealership. |
-| Main success flow | The request endpoint saves a `PENDING` `lead_closure_requests` row, touches the lead, notifies eligible managers/admins, and returns `LeadClosureRequestResponse`. The review endpoint approves or rejects the pending row; approval changes lead status to the requested closed status and appends `STATUS_CHANGE`, while rejection leaves status unchanged. Both decisions notify the requester. |
+| Main success flow | The request endpoint saves a `PENDING` `lead_closure_requests` row, touches the lead, publishes realtime changes, notifies eligible managers/admins, and returns `LeadClosureRequestResponse`. The review endpoint approves or rejects the pending row; approval changes lead status to the requested closed status and appends `STATUS_CHANGE`, while rejection leaves status unchanged. Both decisions notify the requester and publish realtime updates. |
 | Postconditions | Pending closure requests appear in dashboard summary, `closurePending=true` lead list, and lead detail. Reviewed requests leave the pending queue and remain auditable in `lead_closure_requests`. |
 | Failure paths | Duplicate pending request or closed lead returns `409`; invalid status/reason returns `400`; unknown lead/request returns `404`; unauthorized caller returns `403`. |
 
