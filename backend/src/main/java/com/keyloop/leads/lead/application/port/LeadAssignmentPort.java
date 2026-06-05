@@ -9,4 +9,6 @@ public interface LeadAssignmentPort {
     Optional<LeadAssignment> findActiveByLeadIdForUpdate(UUID leadId);
 
     LeadAssignment save(LeadAssignment assignment);
+
+    void flush();
 }

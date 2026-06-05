@@ -37,6 +37,7 @@ class DefaultLeadAssignmentServiceTest {
     @Mock AppUserPort appUserPort;
     @Mock LeadAssignmentPort leadAssignmentPort;
     @Mock LeadResponseMapper mapper;
+    @Mock LeadRealtimeService leadRealtimeService;
     @InjectMocks DefaultLeadAssignmentService service;
 
     @Test
@@ -68,6 +69,41 @@ class DefaultLeadAssignmentServiceTest {
         verify(leadAssignmentPort).save(any(LeadAssignment.class));
         verify(lead).touchLead();
         verify(leadPort).save(lead);
+    }
+
+    @Test
+    void shouldTargetPreviousAndNewAssigneesWhenAssignmentChanges() {
+        UUID dealershipId = UUID.randomUUID();
+        UUID leadId = UUID.randomUUID();
+        UUID previousAssigneeId = UUID.randomUUID();
+        UUID newAssigneeId = UUID.randomUUID();
+        Dealership dealership = mock(Dealership.class);
+        AppUser manager = user(UserRole.MANAGER, dealership, UUID.randomUUID());
+        AppUser previousAssignee = user(UserRole.SALES, dealership, previousAssigneeId);
+        AppUser newAssignee = user(UserRole.SALES, dealership, newAssigneeId);
+        Lead lead = mock(Lead.class);
+        LeadAssignment previousAssignment = mock(LeadAssignment.class);
+
+        when(dealership.getId()).thenReturn(dealershipId);
+        when(lead.getId()).thenReturn(leadId);
+        when(lead.getAssignments()).thenReturn(new ArrayList<>());
+        when(previousAssignment.getAssignedTo()).thenReturn(previousAssignee);
+        when(authenticatedUserService.currentUser(any())).thenReturn(manager);
+        when(leadPort.findById(leadId)).thenReturn(Optional.of(lead));
+        when(leadAccessPolicy.canAssignLead(manager, lead)).thenReturn(true);
+        when(appUserPort.findActiveByIdAndDealership(newAssigneeId, dealershipId)).thenReturn(Optional.of(newAssignee));
+        when(leadAssignmentPort.findActiveByLeadIdForUpdate(leadId)).thenReturn(Optional.of(previousAssignment));
+        when(leadAssignmentPort.save(any(LeadAssignment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.assignLead(
+            new UsernamePasswordAuthenticationToken(manager.getId().toString(), "local"),
+            leadId,
+            new AssignLeadCommand(newAssigneeId)
+        );
+
+        verify(previousAssignment).end(any());
+        verify(leadAssignmentPort).flush();
+        verify(leadRealtimeService).publishAssignmentChanged(lead, previousAssigneeId, newAssigneeId);
     }
 
     @Test

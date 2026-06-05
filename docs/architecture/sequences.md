@@ -48,3 +48,20 @@ sequenceDiagram
     DB-->>Service: Activity
     API-->>UI: ApiEnvelope<LeadActivityResponse>
 ```
+
+## Realtime Lead Dashboard Refresh
+
+```mermaid
+flowchart TD
+    Mutation["Modified: existing create/status/assignment/activity endpoints"]:::modified --> Service["Modified: services save lead changes through existing ports"]:::modified
+    Service --> Commit["Added: register lead event after transaction commit"]:::added
+    Commit --> Registry["Added: in-memory SSE subscriber registry"]:::added
+    Registry --> Stream["Added: GET /api/v1/leads/events stream"]:::added
+    Stream --> UI["Added: EventSource receives lead-changed"]:::added
+    UI --> Cache["Modified: React Query patches status and invalidates leads, summary, detail"]:::modified
+    Manual["Removed: cross-session changes require manual Refresh"]:::removed
+
+    classDef removed fill:#fee2e2,stroke:#ef4444,color:#7f1d1d
+    classDef added fill:#dcfce7,stroke:#22c55e,color:#14532d
+    classDef modified fill:#fef9c3,stroke:#eab308,color:#713f12
+```
