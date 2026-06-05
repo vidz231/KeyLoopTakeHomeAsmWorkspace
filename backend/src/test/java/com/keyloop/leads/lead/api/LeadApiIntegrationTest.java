@@ -40,6 +40,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.data.redis.connection.RedisConnection;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -70,6 +72,7 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     @Autowired OnlineLeadEventPort onlineLeadEventPort;
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired HikariDataSource dataSource;
+    @Autowired StringRedisTemplate redisTemplate;
 
     @Test
     void givenAssignedLeadWhenSalespersonRequestsInboxThenLeadIsReturned() throws Exception {
@@ -742,6 +745,14 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void givenRedisContainerWhenApplicationContextStartsThenRedisPingSucceeds() {
+        assertThat(redisTemplate.getConnectionFactory()).isNotNull();
+        try (RedisConnection connection = redisTemplate.getConnectionFactory().getConnection()) {
+            assertThat(connection.ping()).isEqualTo("PONG");
+        }
+    }
+
+    @Test
     void givenAuthenticatedManagerWhenLeadEventStreamRequestedThenTextEventStreamStarts() throws Exception {
         MvcResult result = mockMvc.perform(get("/api/v1/leads/events")
                 .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
@@ -826,6 +837,7 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.summary").value("Reached customer by phone"));
 
+            assertEventually(() -> assertThat(received).hasSize(2));
             assertThat(received).hasSize(2);
             assertThat(received).anySatisfy(event -> {
                 assertThat(event.leadId()).isEqualTo(UUID.fromString(LEAD_ASSIGNED_TO_ALICE));
@@ -1032,9 +1044,11 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
                           "type": "CALL",
                           "summary": "Reached customer by phone"
                         }
-                        """))
+                    """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.summary").value("Reached customer by phone"));
+
+            assertEventually(() -> assertThat(received).hasSize(1));
         }
 
         assertThat(received).singleElement().satisfies(notification -> {
@@ -1352,6 +1366,23 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
 
     private void completeAsyncRequest(MvcResult result) {
         result.getRequest().getAsyncContext().complete();
+    }
+
+    private void assertEventually(Runnable assertion) throws InterruptedException {
+        AssertionError lastFailure = null;
+        for (int attempt = 0; attempt < 30; attempt++) {
+            try {
+                assertion.run();
+                return;
+            } catch (AssertionError failure) {
+                lastFailure = failure;
+                Thread.sleep(100);
+            }
+        }
+        if (lastFailure != null) {
+            throw lastFailure;
+        }
+        throw new AssertionError("Condition was not asserted");
     }
 
     private String createManagerNotification() throws Exception {

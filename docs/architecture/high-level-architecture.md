@@ -12,6 +12,7 @@ C4Container
         Container(backend, "Spring Boot + Datadog Java Agent")
         Container(agent, "Datadog Agent")
         ContainerDb(database, "PostgreSQL")
+        Container(cache, "Redis")
     }
 
     Rel(otherSystem, frontend, "Use app")
@@ -19,6 +20,8 @@ C4Container
     Rel(backend, frontend, "Receive response with X-Request-Id")
     Rel(backend, database, "Query data")
     Rel(database, backend, "Return data")
+    Rel(backend, cache, "Publish realtime events")
+    Rel(cache, backend, "Deliver subscribed events")
     Rel(frontend, datadog, "Send RUM views, resources, and errors")
     Rel(backend, agent, "Emit traces, JVM metrics, and JSON logs")
     Rel(agent, datadog, "Forward APM, logs, and metrics")
@@ -32,6 +35,7 @@ C4Container
 | Spring Boot + Datadog Java Agent | REST API for business logic plus HTTP, JDBC, JVM, and error telemetry without changing controller or service call boundaries. |
 | Datadog Agent | Uses `DD_API_KEY` and `DD_SITE` from the workspace root `.env` to forward APM, logs, and runtime telemetry to the matching Datadog site. |
 | PostgreSQL | Persistent CRM data store. |
+| Redis | Required realtime Pub/Sub and online-user presence store for lead event and notification SSE delivery. |
 
 ## Observability Workflow
 

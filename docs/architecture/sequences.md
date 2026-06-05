@@ -78,8 +78,8 @@ flowchart TD
 flowchart TD
     Mutation["Modified: existing create/status/assignment/activity endpoints"]:::modified --> Service["Modified: services save lead changes through existing ports"]:::modified
     Service --> Commit["Added: register lead event after transaction commit"]:::added
-    Commit --> Registry["Added: in-memory SSE subscriber registry"]:::added
-    Registry --> Stream["Added: GET /api/v1/leads/events stream"]:::added
+    Commit --> Redis["Added: Redis Pub/Sub lead event channel"]:::added
+    Redis --> Stream["Modified: GET /api/v1/leads/events delivers Redis messages to local SSE sinks"]:::modified
     Stream --> UI["Added: EventSource receives lead-changed"]:::added
     UI --> Cache["Modified: React Query patches status and invalidates leads, summary, detail"]:::modified
     Manual["Removed: cross-session changes require manual Refresh"]:::removed

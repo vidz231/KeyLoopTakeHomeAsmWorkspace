@@ -1,6 +1,6 @@
 # Keyloop Scenario C - Sales Lead Management Tool
 
-This folder implements **Scenario C: The Sales Lead Management Tool** from the Keyloop technical assessment. The backend is a Spring Boot API with PostgreSQL persistence, Flyway migrations, RBAC, request tracing, Datadog-ready observability, and tests for the core lead-management flows. The workspace root also includes a React + Vite dashboard client in `../frontend`.
+This folder implements **Scenario C: The Sales Lead Management Tool** from the Keyloop technical assessment. The backend is a Spring Boot API with PostgreSQL persistence, Redis-backed realtime delivery, Flyway migrations, RBAC, request tracing, Datadog-ready observability, and tests for the core lead-management flows. The workspace root also includes a React + Vite dashboard client in `../frontend`.
 
 ## What It Builds
 
@@ -39,17 +39,18 @@ Application services do not import API or infrastructure classes. That rule is c
 | Java 21 + Spring Boot 3.5.x | Mature enterprise REST stack, strong typing, security, validation, persistence, and operational support. |
 | Gradle | Fast build automation and parity with the reference backend conventions. |
 | PostgreSQL + Flyway | Durable relational data, explicit schema versioning, and production-safe migrations. |
+| Redis | Required Pub/Sub and online-user presence store for lead event and notification SSE delivery. |
 | Spring Data JPA | Fast repository implementation with transaction boundaries and testable service interfaces. |
 | Spring Security | Email/password login, HttpOnly session cookies, CSRF protection, local bearer compatibility, and service-level RBAC checks. |
 | MapStruct | Compile-time mapper generation for application response mapping without hand-written boilerplate. |
 | React + Vite | Implemented dashboard client in `../frontend`, using shadcn/ui components and service-based API access. |
-| Docker Compose | Repeatable local PostgreSQL setup. |
+| Docker Compose | Repeatable local PostgreSQL and Redis setup. |
 | Datadog | Optional full-stack observability through Browser RUM, Java APM, JSON logs, and unified service tags loaded from the workspace root `.env`. |
 | Springdoc OpenAPI | Reviewer-friendly API exploration outside production. |
 
 ## Build, Run, And Test
 
-Start PostgreSQL:
+Start PostgreSQL and Redis:
 
 ```bash
 ./gradlew startTestEnvironment
@@ -61,7 +62,7 @@ Run the backend:
 SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 ```
 
-Run PostgreSQL and the Datadog Agent from the shared workspace `.env`:
+Run PostgreSQL, Redis, and the Datadog Agent from the shared workspace `.env`:
 
 ```bash
 docker compose --profile observability up -d
@@ -74,14 +75,14 @@ When the backend runs with `dd-java-agent`, JSON logs include the existing `requ
 
 ### Datadog Docker Smoke
 
-Use this smoke when validating the observability profile with a real Datadog account. It checks the secret without printing it, starts PostgreSQL plus the Datadog Agent, runs the API image with the Java agent, and verifies that health and trace-header requests still work.
+Use this smoke when validating the observability profile with a real Datadog account. It checks the secret without printing it, starts PostgreSQL, Redis, and the Datadog Agent, runs the API image with the Java agent, and verifies that health and trace-header requests still work.
 
 ```bash
 set -a && source ../.env && set +a
 test -n "$DD_API_KEY" && test -n "$DD_SITE"
 curl -sS -H "DD-API-KEY: $DD_API_KEY" "https://api.${DD_SITE}/api/v1/validate"
 
-docker compose --profile observability up -d postgres datadog-agent
+docker compose --profile observability up -d postgres redis datadog-agent
 docker build -t keyloop-lead-management-api:datadog-smoke .
 docker run -d --name keyloop-api-datadog-smoke \
   --network backend_default \
@@ -90,6 +91,8 @@ docker run -d --name keyloop-api-datadog-smoke \
   -e SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/keyloop \
   -e SPRING_DATASOURCE_USERNAME=keyloop \
   -e SPRING_DATASOURCE_PASSWORD=keyloop \
+  -e SPRING_DATA_REDIS_HOST=redis \
+  -e SPRING_DATA_REDIS_PORT=6379 \
   -e DD_AGENT_HOST=datadog-agent \
   -e DD_TRACE_AGENT_PORT=8126 \
   -e DD_TRACE_ENABLED=true \
@@ -125,7 +128,7 @@ Build the jar and Docker image:
 docker build .
 ```
 
-Stop PostgreSQL:
+Stop PostgreSQL and Redis:
 
 ```bash
 ./gradlew stopTestEnvironment
