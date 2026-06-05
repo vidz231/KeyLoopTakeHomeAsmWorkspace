@@ -19,6 +19,7 @@ public interface LeadService {
         UUID campaignId,
         UUID assignedUserId,
         boolean followUpDue,
+        boolean closurePending,
         String search,
         int page,
         int limit

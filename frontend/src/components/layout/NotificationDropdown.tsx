@@ -113,8 +113,7 @@ function NotificationRow({
             {isUnread && <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">Unread</span>}
           </div>
           <p className="mt-1 leading-snug text-muted-foreground">
-            {notification.payload.actorDisplayName} changed status from{' '}
-            {labelize(notification.payload.previousStatus)} to {labelize(notification.payload.newStatus)}.
+            {notificationMessage(notification)}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {notification.payload.vehicleDisplayName} · {shortDateTime(notification.createdAt)}
@@ -135,6 +134,16 @@ function NotificationRow({
       </div>
     </div>
   )
+}
+
+function notificationMessage(notification: LeadNotificationResponse) {
+  if (notification.type === 'LEAD_CLOSURE_REQUESTED') {
+    return `${notification.payload.requesterDisplayName} requested ${labelize(notification.payload.requestedStatus)}.`
+  }
+  if (notification.type === 'LEAD_CLOSURE_DECIDED') {
+    return `${notification.payload.reviewerDisplayName} ${notification.payload.decision.toLowerCase()} ${labelize(notification.payload.requestedStatus)}.`
+  }
+  return `${notification.payload.actorDisplayName} changed status from ${labelize(notification.payload.previousStatus)} to ${labelize(notification.payload.newStatus)}.`
 }
 
 function updateNotificationCache(

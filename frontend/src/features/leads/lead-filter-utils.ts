@@ -23,6 +23,7 @@ export function hasActiveLeadFilters(filters: LeadFilters) {
       filters.campaignId ||
       filters.assignedUserId ||
       filters.followUpDue ||
+      filters.closurePending ||
       filters.q,
   )
 }

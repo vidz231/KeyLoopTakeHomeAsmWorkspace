@@ -4,10 +4,12 @@ import { toast } from 'sonner'
 import {
   assignLead,
   createLead,
+  createLeadClosureRequest,
   fetchDashboardSummary,
   fetchLeadDetail,
   fetchLeads,
   logLeadActivity,
+  reviewLeadClosureRequest,
   updateLeadStatus,
 } from '@/services/lead-service'
 import {
@@ -17,11 +19,13 @@ import {
 import { subscribeToLeadStatusNotifications } from '@/services/notification-service'
 import type {
   CreateLeadActivityRequest,
+  CreateLeadClosureRequestRequest,
   CreateLeadRequest,
   LeadFilters,
   LeadNotificationResponse,
   LeadStatus,
   NotificationListResponse,
+  ReviewLeadClosureRequestRequest,
   UpdateLeadStatusRequest,
 } from '@/features/leads/types'
 
@@ -67,12 +71,9 @@ export function useLeadNotifications(currentUserId?: string) {
     }
 
     return subscribeToLeadStatusNotifications((notification) => {
-      toast.info(
-        `${notification.payload.actorDisplayName} changed ${notification.payload.customerDisplayName} to ${labelizeNotificationStatus(notification.payload.newStatus)}`,
-        {
-          description: notification.payload.vehicleDisplayName,
-        },
-      )
+      toast.info(notificationTitle(notification), {
+        description: notification.payload.vehicleDisplayName,
+      })
       queryClient.setQueryData<NotificationListResponse | undefined>(
         ['notifications'],
         (current) => prependNotification(current, notification),
@@ -124,6 +125,31 @@ export function useLeadMutations() {
     },
   })
 
+  const requestClosure = useMutation({
+    mutationFn: ({ leadId, request }: { leadId: string; request: CreateLeadClosureRequestRequest }) =>
+      createLeadClosureRequest(leadId, request),
+    onSuccess: async () => {
+      await invalidateLeads()
+      toast.success('Closure request submitted')
+    },
+  })
+
+  const reviewClosure = useMutation({
+    mutationFn: ({
+      leadId,
+      requestId,
+      request,
+    }: {
+      leadId: string
+      requestId: string
+      request: ReviewLeadClosureRequestRequest
+    }) => reviewLeadClosureRequest(leadId, requestId, request),
+    onSuccess: async () => {
+      await invalidateLeads()
+      toast.success('Closure request reviewed')
+    },
+  })
+
   const create = useMutation({
     mutationFn: (request: CreateLeadRequest) => createLead(request),
     onSuccess: async () => {
@@ -132,7 +158,7 @@ export function useLeadMutations() {
     },
   })
 
-  return { updateStatus, assign, activity, create }
+  return { updateStatus, assign, activity, requestClosure, reviewClosure, create }
 }
 
 function labelizeNotificationStatus(status: LeadStatus) {
@@ -141,6 +167,16 @@ function labelizeNotificationStatus(status: LeadStatus) {
     .split('_')
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(' ')
+}
+
+function notificationTitle(notification: LeadNotificationResponse) {
+  if (notification.type === 'LEAD_CLOSURE_REQUESTED') {
+    return `${notification.payload.requesterDisplayName} requested ${labelizeNotificationStatus(notification.payload.requestedStatus)} for ${notification.payload.customerDisplayName}`
+  }
+  if (notification.type === 'LEAD_CLOSURE_DECIDED') {
+    return `${notification.payload.reviewerDisplayName} ${notification.payload.decision.toLowerCase()} closure for ${notification.payload.customerDisplayName}`
+  }
+  return `${notification.payload.actorDisplayName} changed ${notification.payload.customerDisplayName} to ${labelizeNotificationStatus(notification.payload.newStatus)}`
 }
 
 function prependNotification(

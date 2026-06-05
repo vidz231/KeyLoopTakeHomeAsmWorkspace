@@ -16,4 +16,8 @@ public interface LeadAccessPolicy {
     boolean canAssignLead(AppUser user, Lead lead);
 
     boolean canUpdateStatus(AppUser user, Lead lead);
+
+    boolean canRequestClosure(AppUser user, Lead lead);
+
+    boolean canReviewClosure(AppUser user, Lead lead);
 }

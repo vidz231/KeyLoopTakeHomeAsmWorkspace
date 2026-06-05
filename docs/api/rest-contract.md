@@ -72,6 +72,8 @@ Errors include `requestId`:
 | `PATCH` | `/api/v1/leads/{leadId}/status` | manager/admin status update permission | `ApiEnvelope<LeadDetailResponse>` |
 | `PATCH` | `/api/v1/leads/{leadId}/assignment` | `lead:assign` | `ApiEnvelope<LeadAssignmentResponse>` |
 | `POST` | `/api/v1/leads/{leadId}/activities` | `lead:activity:create` | `ApiEnvelope<LeadActivityResponse>` |
+| `POST` | `/api/v1/leads/{leadId}/closure-requests` | assigned salesperson | `ApiEnvelope<LeadClosureRequestResponse>` |
+| `PATCH` | `/api/v1/leads/{leadId}/closure-requests/{requestId}` | manager/admin closure review | `ApiEnvelope<LeadDetailResponse>` |
 | `GET` | `/api/v1/notifications` | authenticated active user | `ApiEnvelope<NotificationListResponse>` |
 | `PATCH` | `/api/v1/notifications/{notificationId}/read` | notification owner | `ApiEnvelope<LeadNotificationResponse>` |
 | `PATCH` | `/api/v1/notifications/read-all` | authenticated active user | `ApiEnvelope<MarkAllNotificationsReadResponse>` |
@@ -99,12 +101,12 @@ Duplicate email addresses return `409 Conflict`.
 ## Lead Inbox
 
 ```http
-GET /api/v1/leads?status=NEW&sourceCode=WEB&campaignId=<uuid>&assignedUserId=<uuid>&followUpDue=true&q=smith&page=0&limit=20
+GET /api/v1/leads?status=NEW&sourceCode=WEB&campaignId=<uuid>&assignedUserId=<uuid>&followUpDue=true&closurePending=true&q=smith&page=0&limit=20
 ```
 
 Sales users only see assigned leads. Managers and admins see dealership leads.
 
-Lead summaries include `lastActivity`, `nextOpenFollowUp`, and compatibility timestamp `nextFollowUpAt` so the dashboard can show recent work and pending follow-up without opening every detail sheet. Leads with no activity or open follow-up return `null` for those fields. `followUpDue=true` filters to leads with an `OPEN` follow-up whose `dueAt <= now`.
+Lead summaries include `lastActivity`, `nextOpenFollowUp`, compatibility timestamp `nextFollowUpAt`, and `pendingClosureRequest` so the dashboard can show recent work, pending follow-up, and manager closure queue state without opening every detail sheet. Leads with no activity, open follow-up, or pending closure request return `null` for those fields. `followUpDue=true` filters to leads with an `OPEN` follow-up whose `dueAt <= now`; `closurePending=true` filters to leads with a `PENDING` closure request.
 
 ## Lead Realtime Events
 
@@ -126,7 +128,7 @@ Lead change messages use event name `lead-changed` and data shape:
 }
 ```
 
-`changeType` can be `CREATED`, `STATUS_CHANGED`, `ASSIGNMENT_CHANGED`, or `ACTIVITY_LOGGED`. The `status` field is populated only for `STATUS_CHANGED` events. Event delivery uses Redis Pub/Sub and remains best-effort; the REST endpoints remain the source of truth after the frontend receives an event.
+`changeType` can be `CREATED`, `STATUS_CHANGED`, `ASSIGNMENT_CHANGED`, `ACTIVITY_LOGGED`, `CLOSURE_REQUESTED`, or `CLOSURE_REQUEST_DECIDED`. The `status` field is populated only for `STATUS_CHANGED` events. Event delivery uses Redis Pub/Sub and remains best-effort; the REST endpoints remain the source of truth after the frontend receives an event.
 
 ## Dashboard Summary
 
@@ -142,11 +144,12 @@ Returns scoped counts for the current authenticated user:
   "newLeads": 2,
   "contactedLeads": 1,
   "unassignedLeads": 1,
-  "followUpsDue": 0
+  "followUpsDue": 0,
+  "closureRequestsPending": 1
 }
 ```
 
-`followUpsDue` counts visible leads with open due rows in `lead_follow_ups`; it no longer scans historical activity timestamps.
+`followUpsDue` counts visible leads with open due rows in `lead_follow_ups`; it no longer scans historical activity timestamps. `closureRequestsPending` counts visible leads with a pending closure request.
 
 ## Current User And Reference Data
 
@@ -197,6 +200,32 @@ Only `MANAGER` and `ADMIN` users can call the manual status endpoint. They may s
 
 When the status changes, the backend creates a `STATUS_CHANGE` activity with actor, previous status, new status, and optional reason in the lead timeline. Same-status requests return the current detail without creating duplicate activity. Invalid or missing status values return the documented `ApiError` shape with `400`; unauthorized sales or cross-dealership callers receive `403`. The backend also creates unread notification rows for active `SALES`, `MANAGER`, and `ADMIN` users in the dealership who can read the lead, excluding the actor. Online recipients receive the persisted notification over the `lead-status-changed` server-sent event.
 
+If a manager/admin manually closes a lead while a `PENDING` closure request exists, the pending request is resolved during the same status update. A matching requested status becomes `APPROVED`; a different requested status becomes `REJECTED`.
+
+## Closure Requests
+
+Sales users do not call `PATCH /status`. They formally request closure:
+
+```json
+{
+  "requestedStatus": "CLOSED_LOST",
+  "reason": "Customer bought from another dealership."
+}
+```
+
+`POST /api/v1/leads/{leadId}/closure-requests` accepts only `CLOSED_WON` or `CLOSED_LOST`; `reason` is required and capped at 2000 characters. The lead must be assigned to the salesperson and must not already be closed. The lead status is unchanged when the request is saved as `PENDING`. Duplicate pending requests and closure requests for already closed leads return `409 Conflict`.
+
+Managers/admins decide a pending request:
+
+```json
+{
+  "decision": "APPROVE",
+  "reviewerNote": "Signed order verified."
+}
+```
+
+`decision` is `APPROVE` or `REJECT`. Approval marks the request `APPROVED`, changes the lead status to the requested closed status, appends a `STATUS_CHANGE` activity, and removes the lead from the pending closure queue. Rejection marks the request `REJECTED`, leaves lead status unchanged, and removes the lead from the pending closure queue.
+
 ## Log Activity Lifecycle Rule
 
 `POST /api/v1/leads/{leadId}/activities` accepts `CALL`, `EMAIL`, `SMS`, `NOTE`, and `MEETING`. When an authorized actor logs `CALL`, `EMAIL`, `SMS`, or `MEETING` against a `NEW` lead, the backend automatically changes the lead status to `CONTACTED`, appends a `STATUS_CHANGE` audit activity, and publishes the same realtime/notification status-change evidence used by manual changes. `NOTE` does not imply customer contact. Leads already beyond `NEW`, including closed leads, are not reopened or reset by activity logging.
@@ -209,7 +238,7 @@ PATCH /api/v1/notifications/{notificationId}/read
 PATCH /api/v1/notifications/read-all
 ```
 
-Notification list responses include read and unread rows scoped to the authenticated user:
+Notification list responses include read and unread rows scoped to the authenticated user. Types are `LEAD_STATUS_CHANGED`, `LEAD_CLOSURE_REQUESTED`, and `LEAD_CLOSURE_DECIDED`:
 
 ```json
 {
@@ -250,10 +279,12 @@ GET /api/v1/notifications/stream
 
 The stream uses the authenticated session cookie and returns `text/event-stream`. The browser is considered online while this SSE connection is open.
 
-Status-change event name:
+Notification event names:
 
 ```text
 lead-status-changed
+lead-closure-requested
+lead-closure-decided
 ```
 
 Event data:

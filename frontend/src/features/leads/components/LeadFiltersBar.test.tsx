@@ -54,4 +54,24 @@ describe('LeadFiltersBar', () => {
       followUpDue: true,
     })
   })
+
+  it('shouldApplyClosurePendingFilterWhenPendingClosureCheckboxClicked', async () => {
+    const onChange = vi.fn()
+    render(
+      <LeadFiltersBar
+        filters={{ page: 2, limit: 10 }}
+        referenceData={referenceData}
+        onChange={onChange}
+        onClearFilters={vi.fn()}
+      />,
+    )
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Pending closure' }))
+
+    expect(onChange).toHaveBeenCalledWith({
+      page: 0,
+      limit: 10,
+      closurePending: true,
+    })
+  })
 })

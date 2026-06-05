@@ -89,6 +89,16 @@ public class DefaultLeadRealtimeService implements LeadRealtimeService {
         publishAfterCommit(publication(lead, activeSalesUserIds(lead), LeadChangeType.ACTIVITY_LOGGED, null));
     }
 
+    @Override
+    public void publishClosureRequested(Lead lead) {
+        publishAfterCommit(publication(lead, activeSalesUserIds(lead), LeadChangeType.CLOSURE_REQUESTED, null));
+    }
+
+    @Override
+    public void publishClosureRequestDecided(Lead lead) {
+        publishAfterCommit(publication(lead, activeSalesUserIds(lead), LeadChangeType.CLOSURE_REQUEST_DECIDED, null));
+    }
+
     private LeadEventPublication publication(
         Lead lead,
         Set<UUID> salesUserIds,

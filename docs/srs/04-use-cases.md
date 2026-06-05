@@ -90,18 +90,30 @@ flowchart LR
 | Goal | Manually correct, close, or reopen a lead status when management review requires an explicit override. |
 | Trigger | Actor calls `PATCH /api/v1/leads/{leadId}/status`. |
 | Preconditions | Caller is authenticated and active as manager/admin; lead exists in the caller's dealership; requested status is a valid `LeadStatus`. |
-| Main success flow | API validates the status, checks access, updates the lead status, touches `updated_at`, creates a `STATUS_CHANGE` activity with previous/new status and optional reason when the status changes, publishes realtime lead changes, creates persisted notifications for eligible staff, and returns the updated `LeadDetailResponse`. |
-| Postconditions | Lead status, `updated_at`, activity timeline, and notification state reflect the change; same-status requests return current detail without duplicate audit activity. |
+| Main success flow | API validates the status, checks access, updates the lead status, touches `updated_at`, resolves any pending closure request when the manual status is closed, creates a `STATUS_CHANGE` activity with previous/new status and optional reason when the status changes, publishes realtime lead changes, creates persisted notifications for eligible staff, and returns the updated `LeadDetailResponse`. |
+| Postconditions | Lead status, `updated_at`, activity timeline, notification state, and any pending closure request decision reflect the change; same-status requests return current detail without duplicate audit activity. |
 | Failure paths | Invalid or missing status returns `400`; unknown lead returns `404`; salesperson or cross-dealership callers return `403`. |
 
-## View Lead Status Notifications
+## Request And Review Lead Closure
+
+| Field | Description |
+|---|---|
+| Primary actor | Salesperson requests; Manager/Admin reviews |
+| Goal | Let sales provide a formal close reason without directly changing official lead status. |
+| Trigger | Sales calls `POST /api/v1/leads/{leadId}/closure-requests`; manager/admin calls `PATCH /api/v1/leads/{leadId}/closure-requests/{requestId}`. |
+| Preconditions | Sales caller is actively assigned to a non-closed lead; requested status is `CLOSED_WON` or `CLOSED_LOST`; reason is non-blank and max 2000 characters. Reviewer is manager/admin in the same dealership. |
+| Main success flow | The request endpoint saves a `PENDING` `lead_closure_requests` row, touches the lead, notifies eligible managers/admins, and returns `LeadClosureRequestResponse`. The review endpoint approves or rejects the pending row; approval changes lead status to the requested closed status and appends `STATUS_CHANGE`, while rejection leaves status unchanged. Both decisions notify the requester. |
+| Postconditions | Pending closure requests appear in dashboard summary, `closurePending=true` lead list, and lead detail. Reviewed requests leave the pending queue and remain auditable in `lead_closure_requests`. |
+| Failure paths | Duplicate pending request or closed lead returns `409`; invalid status/reason returns `400`; unknown lead/request returns `404`; unauthorized caller returns `403`. |
+
+## View Lead Notifications
 
 | Field | Description |
 |---|---|
 | Primary actor | Salesperson, Manager, Admin |
-| Goal | See missed lead status changes and clear notifications after reading them. |
-| Trigger | Actor opens the notification menu, receives a status-change SSE event, marks one notification read, or marks all notifications read. |
-| Preconditions | Caller is authenticated and active; persisted notification rows belong to the caller; status-change recipients are active eligible staff who can read the lead. |
+| Goal | See missed lead status changes, closure requests, and closure decisions, then clear notifications after reading them. |
+| Trigger | Actor opens the notification menu, receives a notification SSE event, marks one notification read, or marks all notifications read. |
+| Preconditions | Caller is authenticated and active; persisted notification rows belong to the caller; notification recipients are active eligible users for the event type. |
 | Main success flow | API returns the caller's paged notifications with unread count, marks owner-scoped rows read by setting `read_at` and `expires_at`, and streams newly persisted notifications to online recipients. |
 | Postconditions | Unread notifications remain until read; read notifications are retained until their 30-day `expires_at` cleanup cutoff. |
 | Failure paths | Unknown or non-owned notification IDs return `404`; unauthenticated calls return `401`; unsupported roles do not receive persisted status notifications. |

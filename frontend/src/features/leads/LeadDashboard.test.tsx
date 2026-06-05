@@ -158,6 +158,22 @@ describe('LeadDashboard', () => {
     })
   })
 
+  it('shouldFilterDashboardWhenPendingClosureSummaryClicked', async () => {
+    renderDashboard()
+
+    expect((await screen.findAllByText('Sam Taylor')).length).toBeGreaterThan(0)
+    requestedLeadSearches.length = 0
+    await userEvent.click(screen.getByRole('button', { name: 'Show pending closure requests' }))
+
+    await waitFor(() => {
+      expect(
+        requestedLeadSearches.some((search) =>
+          new URLSearchParams(search).get('closurePending') === 'true',
+        ),
+      ).toBe(true)
+    })
+  })
+
   it('givenDueFollowUpWhenSummaryCardClickedThenDueLeadQueueIsShown', async () => {
     server.use(
       http.get('*/api/v1/leads', ({ request }) => {

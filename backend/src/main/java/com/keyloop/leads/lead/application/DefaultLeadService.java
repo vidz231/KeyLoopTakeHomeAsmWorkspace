@@ -9,6 +9,7 @@ import com.keyloop.leads.lead.application.contract.LeadContracts.UpdateLeadStatu
 import com.keyloop.leads.lead.application.port.CampaignPort;
 import com.keyloop.leads.lead.application.port.CustomerPort;
 import com.keyloop.leads.lead.application.port.LeadActivityPort;
+import com.keyloop.leads.lead.application.port.LeadClosureRequestPort;
 import com.keyloop.leads.lead.application.port.LeadFollowUpPort;
 import com.keyloop.leads.lead.application.port.LeadPort;
 import com.keyloop.leads.lead.application.port.LeadPort.LeadDashboardCounts;
@@ -19,6 +20,7 @@ import com.keyloop.leads.lead.domain.Campaign;
 import com.keyloop.leads.lead.domain.Customer;
 import com.keyloop.leads.lead.domain.Lead;
 import com.keyloop.leads.lead.domain.LeadActivity;
+import com.keyloop.leads.lead.domain.LeadClosureRequest;
 import com.keyloop.leads.lead.domain.LeadFollowUp;
 import com.keyloop.leads.lead.domain.LeadPriority;
 import com.keyloop.leads.lead.domain.LeadSource;
@@ -55,8 +57,10 @@ public class DefaultLeadService implements LeadService {
     private final CampaignPort campaignPort;
     private final LeadActivityPort leadActivityPort;
     private final LeadFollowUpPort leadFollowUpPort;
+    private final LeadClosureRequestPort leadClosureRequestPort;
     private final LeadResponseMapper mapper;
     private final LeadStatusNotificationService leadStatusNotificationService;
+    private final LeadClosureRequestNotificationService leadClosureRequestNotificationService;
     private final LeadRealtimeService leadRealtimeService;
 
     public DefaultLeadService(
@@ -69,8 +73,10 @@ public class DefaultLeadService implements LeadService {
         CampaignPort campaignPort,
         LeadActivityPort leadActivityPort,
         LeadFollowUpPort leadFollowUpPort,
+        LeadClosureRequestPort leadClosureRequestPort,
         LeadResponseMapper mapper,
         LeadStatusNotificationService leadStatusNotificationService,
+        LeadClosureRequestNotificationService leadClosureRequestNotificationService,
         LeadRealtimeService leadRealtimeService
     ) {
         this.authenticatedUserService = authenticatedUserService;
@@ -82,8 +88,10 @@ public class DefaultLeadService implements LeadService {
         this.campaignPort = campaignPort;
         this.leadActivityPort = leadActivityPort;
         this.leadFollowUpPort = leadFollowUpPort;
+        this.leadClosureRequestPort = leadClosureRequestPort;
         this.mapper = mapper;
         this.leadStatusNotificationService = leadStatusNotificationService;
+        this.leadClosureRequestNotificationService = leadClosureRequestNotificationService;
         this.leadRealtimeService = leadRealtimeService;
     }
 
@@ -96,6 +104,7 @@ public class DefaultLeadService implements LeadService {
         UUID campaignId,
         UUID assignedUserId,
         boolean followUpDue,
+        boolean closurePending,
         String search,
         int page,
         int limit
@@ -116,6 +125,7 @@ public class DefaultLeadService implements LeadService {
             campaignId,
             assignedUserId,
             followUpDue,
+            closurePending,
             now,
             normalizeSearch(search),
             PageRequest.of(safePage, safeLimit, Sort.by(Sort.Direction.DESC, "receivedAt"))
@@ -147,7 +157,8 @@ public class DefaultLeadService implements LeadService {
         return mapper.detail(
             lead,
             leadActivityPort.findTimelineByLeadId(leadId),
-            leadFollowUpPort.findByLeadIdForDetail(leadId)
+            leadFollowUpPort.findByLeadIdForDetail(leadId),
+            leadClosureRequestPort.findPendingByLeadId(leadId).orElse(null)
         );
     }
 
@@ -187,7 +198,8 @@ public class DefaultLeadService implements LeadService {
         return mapper.detail(
             lead,
             leadActivityPort.findTimelineByLeadId(lead.getId()),
-            leadFollowUpPort.findByLeadIdForDetail(lead.getId())
+            leadFollowUpPort.findByLeadIdForDetail(lead.getId()),
+            null
         );
     }
 
@@ -208,10 +220,12 @@ public class DefaultLeadService implements LeadService {
             return mapper.detail(
                 lead,
                 leadActivityPort.findTimelineByLeadId(leadId),
-                leadFollowUpPort.findByLeadIdForDetail(leadId)
+                leadFollowUpPort.findByLeadIdForDetail(leadId),
+                leadClosureRequestPort.findPendingByLeadId(leadId).orElse(null)
             );
         }
         lead.updateStatus(command.status());
+        resolvePendingClosureRequestAfterManualClose(user, lead, command.status());
         leadPort.save(lead);
         leadActivityPort.save(LeadActivity.statusChange(
             lead,
@@ -233,7 +247,8 @@ public class DefaultLeadService implements LeadService {
         return mapper.detail(
             lead,
             leadActivityPort.findTimelineByLeadId(leadId),
-            leadFollowUpPort.findByLeadIdForDetail(leadId)
+            leadFollowUpPort.findByLeadIdForDetail(leadId),
+            leadClosureRequestPort.findPendingByLeadId(leadId).orElse(null)
         );
     }
 
@@ -254,7 +269,8 @@ public class DefaultLeadService implements LeadService {
             counts.newLeads(),
             counts.contactedLeads(),
             counts.unassignedLeads(),
-            counts.followUpsDue()
+            counts.followUpsDue(),
+            counts.closureRequestsPending()
         );
     }
 
@@ -311,7 +327,27 @@ public class DefaultLeadService implements LeadService {
         List<LeadActivity> timeline = leadActivityPort.findTimelineByLeadId(lead.getId());
         LeadActivity lastActivity = timeline.isEmpty() ? null : timeline.get(timeline.size() - 1);
         LeadFollowUp nextOpenFollowUp = leadFollowUpPort.findNextOpenByLeadId(lead.getId()).orElse(null);
-        return mapper.summary(lead, lastActivity, nextOpenFollowUp);
+        LeadClosureRequest pendingClosureRequest = leadClosureRequestPort.findPendingByLeadId(lead.getId()).orElse(null);
+        return mapper.summary(lead, lastActivity, nextOpenFollowUp, pendingClosureRequest);
+    }
+
+    private void resolvePendingClosureRequestAfterManualClose(AppUser user, Lead lead, LeadStatus requestedStatus) {
+        if (!isClosedStatus(requestedStatus)) {
+            return;
+        }
+        leadClosureRequestPort.findPendingByLeadId(lead.getId()).ifPresent(request -> {
+            if (request.getRequestedStatus() == requestedStatus) {
+                request.approve(user, "Resolved by manual status update.", Instant.now());
+            } else {
+                request.reject(user, "Resolved by manual status update to " + requestedStatus + ".", Instant.now());
+            }
+            leadClosureRequestPort.save(request);
+            leadClosureRequestNotificationService.notifyClosureDecided(user, request);
+        });
+    }
+
+    private boolean isClosedStatus(LeadStatus status) {
+        return status == LeadStatus.CLOSED_WON || status == LeadStatus.CLOSED_LOST;
     }
 
     private void require(boolean allowed) {

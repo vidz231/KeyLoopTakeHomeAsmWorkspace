@@ -1,6 +1,7 @@
 import {
   CalendarClockIcon,
   CircleAlertIcon,
+  ClipboardCheckIcon,
   PhoneCallIcon,
   UserRoundPlusIcon,
 } from 'lucide-react'
@@ -12,6 +13,7 @@ type SummaryCardsProps = {
   summary?: DashboardSummaryResponse
   isLoading: boolean
   onFollowUpsDueClick?: () => void
+  onClosureRequestsPendingClick?: () => void
 }
 
 const cards = [
@@ -19,11 +21,17 @@ const cards = [
   { key: 'contactedLeads', label: 'Contacted', icon: PhoneCallIcon, tone: 'text-emerald-700 bg-emerald-50' },
   { key: 'unassignedLeads', label: 'Unassigned', icon: UserRoundPlusIcon, tone: 'text-amber-700 bg-amber-50' },
   { key: 'followUpsDue', label: 'Follow-ups Due', icon: CalendarClockIcon, tone: 'text-violet-700 bg-violet-50' },
+  { key: 'closureRequestsPending', label: 'Closure Requests', icon: ClipboardCheckIcon, tone: 'text-rose-700 bg-rose-50' },
 ] as const
 
-export function SummaryCards({ summary, isLoading, onFollowUpsDueClick }: SummaryCardsProps) {
+export function SummaryCards({
+  summary,
+  isLoading,
+  onFollowUpsDueClick,
+  onClosureRequestsPendingClick,
+}: SummaryCardsProps) {
   return (
-    <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4" aria-label="Lead summary">
+    <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-5" aria-label="Lead summary">
       {cards.map((card) => {
         const content = (
           <CardContent className="flex items-center justify-between p-4">
@@ -51,6 +59,23 @@ export function SummaryCards({ summary, isLoading, onFollowUpsDueClick }: Summar
               type="button"
               aria-label="Show due follow-ups"
               onClick={onFollowUpsDueClick}
+              className="w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              disabled={isLoading}
+            >
+              <Card className="h-full rounded-lg transition hover:ring-primary/40">
+                {content}
+              </Card>
+            </button>
+          )
+        }
+
+        if (card.key === 'closureRequestsPending') {
+          return (
+            <button
+              key={card.key}
+              type="button"
+              aria-label="Show pending closure requests"
+              onClick={onClosureRequestsPendingClick}
               className="w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
               disabled={isLoading}
             >

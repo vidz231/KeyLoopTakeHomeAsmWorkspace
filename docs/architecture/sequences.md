@@ -72,16 +72,39 @@ flowchart TD
     classDef modified fill:#fef9c3,stroke:#eab308,color:#713f12
 ```
 
+## Sales Closure Request And Manager Review
+
+```mermaid
+flowchart LR
+    Sales["Sales requests CLOSED_WON/CLOSED_LOST"]:::added
+    Request["New: lead_closure_requests PENDING"]:::added
+    Queue["New: manager pending-closure queue"]:::added
+    Approve["Modified: manager approval changes official lead status and appends STATUS_CHANGE"]:::modified
+    Reject["Added: manager rejection leaves lead status unchanged"]:::added
+    OldNote["Previous: manager inferred closure from notes"]:::removed
+    ManualClose["Modified: manual manager close resolves any pending request"]:::modified
+
+    OldNote --> Queue
+    Sales --> Request --> Queue
+    Queue --> Approve
+    Queue --> Reject
+    ManualClose --> Request
+
+    classDef removed fill:#fee2e2,stroke:#ef4444,color:#7f1d1d
+    classDef added fill:#dcfce7,stroke:#22c55e,color:#14532d
+    classDef modified fill:#fef9c3,stroke:#eab308,color:#713f12
+```
+
 ## Realtime Lead Dashboard Refresh
 
 ```mermaid
 flowchart TD
-    Mutation["Modified: existing create/status/assignment/activity endpoints"]:::modified --> Service["Modified: services save lead changes through existing ports"]:::modified
+    Mutation["Modified: existing create/status/assignment/activity/closure endpoints"]:::modified --> Service["Modified: services save lead changes through existing ports"]:::modified
     Service --> Commit["Added: register lead event after transaction commit"]:::added
     Commit --> Redis["Added: Redis Pub/Sub lead event channel"]:::added
     Redis --> Stream["Modified: GET /api/v1/leads/events delivers Redis messages to local SSE sinks"]:::modified
     Stream --> UI["Added: EventSource receives lead-changed"]:::added
-    UI --> Cache["Modified: React Query patches status and invalidates leads, summary, detail"]:::modified
+    UI --> Cache["Modified: React Query patches status and invalidates leads, summary, detail, closure queue"]:::modified
     Manual["Removed: cross-session changes require manual Refresh"]:::removed
 
     classDef removed fill:#fee2e2,stroke:#ef4444,color:#7f1d1d
@@ -94,9 +117,9 @@ flowchart TD
 ```mermaid
 flowchart TD
     Old["Previous behavior: status change only delivered online SSE notification"]:::modified
-    Persist["Added: create persisted notification rows with JSONB payload"]:::added
+    Persist["Added: create persisted notification rows with status/closure JSONB payload"]:::added
     Resolve["Modified: recipients are all eligible users, not only online users"]:::modified
-    Stream["Modified: online users receive persisted notification over SSE"]:::modified
+    Stream["Modified: online users receive persisted notification over status/closure SSE names"]:::modified
     Inbox["Added: bell menu loads unread/read notifications from API"]:::added
     Read["Added: mark one or all notifications read"]:::added
     Cleanup["Added: delete read notifications 30 days after read_at"]:::added

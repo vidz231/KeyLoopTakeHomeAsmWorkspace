@@ -13,6 +13,8 @@ export type LeadChangeType =
   | 'STATUS_CHANGED'
   | 'ASSIGNMENT_CHANGED'
   | 'ACTIVITY_LOGGED'
+  | 'CLOSURE_REQUESTED'
+  | 'CLOSURE_REQUEST_DECIDED'
 
 export type LeadChangedEvent = {
   eventId: string
@@ -27,6 +29,10 @@ export type LeadPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'
 export type LeadActivityType = 'CALL' | 'EMAIL' | 'SMS' | 'NOTE' | 'MEETING' | 'STATUS_CHANGE'
 
 export type LeadFollowUpStatus = 'OPEN' | 'COMPLETED'
+
+export type LeadClosureRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+
+export type LeadClosureDecision = 'APPROVE' | 'REJECT'
 
 export type CampaignStatus = 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ENDED'
 
@@ -122,6 +128,22 @@ export type LeadFollowUpResponse = {
   updatedAt: string
 }
 
+export type LeadClosureRequestResponse = {
+  id: string
+  leadId: string
+  requestedStatus: Extract<LeadStatus, 'CLOSED_WON' | 'CLOSED_LOST'>
+  reason: string
+  requestedByUserId: string
+  requestedByDisplayName: string
+  status: LeadClosureRequestStatus
+  reviewedByUserId?: string | null
+  reviewedByDisplayName?: string | null
+  reviewedAt?: string | null
+  reviewerNote?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
 export type LeadSummaryResponse = {
   id: string
   status: LeadStatus
@@ -133,6 +155,7 @@ export type LeadSummaryResponse = {
   activeAssignment?: LeadAssignmentResponse | null
   lastActivity: LeadActivityResponse | null
   nextOpenFollowUp?: LeadFollowUpResponse | null
+  pendingClosureRequest?: LeadClosureRequestResponse | null
   nextFollowUpAt: string | null
   receivedAt: string
   createdAt: string
@@ -160,6 +183,7 @@ export type DashboardSummaryResponse = {
   contactedLeads: number
   unassignedLeads: number
   followUpsDue: number
+  closureRequestsPending: number
 }
 
 export type AppUserOptionResponse = {
@@ -205,6 +229,7 @@ export type LeadFilters = {
   campaignId?: string
   assignedUserId?: string
   followUpDue?: boolean
+  closurePending?: boolean
   q?: string
   page: number
   limit: number
@@ -222,6 +247,16 @@ export type CreateLeadActivityRequest = {
 export type UpdateLeadStatusRequest = {
   status: LeadStatus
   reason?: string
+}
+
+export type CreateLeadClosureRequestRequest = {
+  requestedStatus: Extract<LeadStatus, 'CLOSED_WON' | 'CLOSED_LOST'>
+  reason: string
+}
+
+export type ReviewLeadClosureRequestRequest = {
+  decision: LeadClosureDecision
+  reviewerNote?: string
 }
 
 export type CreateLeadRequest = {
@@ -245,7 +280,7 @@ export type CreateLeadRequest = {
   receivedAt?: string
 }
 
-export type LeadNotificationPayload = {
+export type LeadStatusNotificationPayload = {
   customerDisplayName: string
   vehicleDisplayName: string
   previousStatus: LeadStatus
@@ -253,12 +288,62 @@ export type LeadNotificationPayload = {
   actorDisplayName: string
 }
 
-export type LeadNotificationResponse = {
+export type LeadClosureRequestedNotificationPayload = {
+  requestId: string
+  customerDisplayName: string
+  vehicleDisplayName: string
+  requestedStatus: Extract<LeadStatus, 'CLOSED_WON' | 'CLOSED_LOST'>
+  requesterDisplayName: string
+  reason: string
+}
+
+export type LeadClosureDecidedNotificationPayload = {
+  requestId: string
+  customerDisplayName: string
+  vehicleDisplayName: string
+  requestedStatus: Extract<LeadStatus, 'CLOSED_WON' | 'CLOSED_LOST'>
+  decision: 'APPROVED' | 'REJECTED'
+  reviewerDisplayName: string
+  reviewerNote?: string
+}
+
+type BaseLeadNotificationResponse<TType extends string, TPayload> = {
+  type: TType
+  notificationId: string
+  leadId: string
+  actorUserId: string
+  payload: TPayload
+  createdAt: string
+  readAt?: string | null
+  expiresAt?: string | null
+}
+
+export type LeadStatusNotificationResponse = BaseLeadNotificationResponse<
+  'LEAD_STATUS_CHANGED',
+  LeadStatusNotificationPayload
+>
+
+export type LeadClosureRequestedNotificationResponse = BaseLeadNotificationResponse<
+  'LEAD_CLOSURE_REQUESTED',
+  LeadClosureRequestedNotificationPayload
+>
+
+export type LeadClosureDecidedNotificationResponse = BaseLeadNotificationResponse<
+  'LEAD_CLOSURE_DECIDED',
+  LeadClosureDecidedNotificationPayload
+>
+
+export type LeadNotificationResponse =
+  | LeadStatusNotificationResponse
+  | LeadClosureRequestedNotificationResponse
+  | LeadClosureDecidedNotificationResponse
+
+export type LegacyLeadNotificationResponse = {
   type: 'LEAD_STATUS_CHANGED'
   notificationId: string
   leadId: string
   actorUserId: string
-  payload: LeadNotificationPayload
+  payload: LeadStatusNotificationPayload
   createdAt: string
   readAt?: string | null
   expiresAt?: string | null
@@ -279,4 +364,4 @@ export type MarkAllNotificationsReadResponse = {
   unreadCount: number
 }
 
-export type LeadStatusChangedNotification = LeadNotificationResponse
+export type LeadStatusChangedNotification = LeadStatusNotificationResponse
