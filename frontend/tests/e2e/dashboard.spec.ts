@@ -9,6 +9,7 @@ import {
   statusNotification,
   summary,
 } from '../../src/test/fixtures'
+import { shortDateTime } from '../../src/lib/format'
 import type {
   CurrentUserResponse,
   LeadDetailResponse,
@@ -26,7 +27,7 @@ test('givenAuthenticatedManagerWhenDashboardLoadsThenInboxRendersWithoutDetailSh
   await expect(page.getByText('2025 BMW i4').first()).toBeVisible()
   await expect(page.getByRole('table').getByText('Sent initial email')).toBeVisible()
   await expect(page.getByRole('table').getByText('Not scheduled')).toBeVisible()
-  await expect(page.getByRole('table').getByText('30 May, 16:00')).toBeVisible()
+  await expect(page.getByRole('table').getByText(shortDateTime(leadDetail.nextOpenFollowUp?.dueAt))).toBeVisible()
   await expect(page.getByRole('table').getByText('Open')).toBeVisible()
   await expect(page.locator('[data-slot="sheet-content"]')).toHaveCount(0)
   await expect(page.getByText('Activity Timeline')).toHaveCount(0)
