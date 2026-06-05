@@ -18,6 +18,7 @@ type LeadTableProps = {
   leads?: PagedResponse<LeadSummaryResponse>
   selectedLeadId?: string
   onSelectLead: (leadId: string) => void
+  onViewLead: (leadId: string) => void
   filters: LeadFilters
   onPageChange: (page: number) => void
 }
@@ -26,13 +27,14 @@ export function LeadTable({
   leads,
   selectedLeadId,
   onSelectLead,
+  onViewLead,
   filters,
   onPageChange,
 }: LeadTableProps) {
   return (
     <Card className="overflow-hidden rounded-lg p-0">
       <div className="overflow-x-auto">
-        <Table className="min-w-[760px]">
+        <Table className="min-w-[860px]">
           <TableHeader>
             <TableRow>
               <TableHead className="w-10">
@@ -45,42 +47,60 @@ export function LeadTable({
               <TableHead>Priority</TableHead>
               <TableHead>Assignee</TableHead>
               <TableHead className="text-right">Received</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {(leads?.items ?? []).map((lead) => (
-              <TableRow
-                key={lead.id}
-                className={selectedLeadId === lead.id ? 'bg-blue-50/70' : undefined}
-                onClick={() => onSelectLead(lead.id)}
-              >
-                <TableCell>
-                  <Checkbox checked={selectedLeadId === lead.id} aria-label={`Select ${fullName(lead.customer.firstName, lead.customer.lastName)}`} />
-                </TableCell>
-                <TableCell>
-                  <div className="flex flex-col gap-0.5">
-                    <span className="font-medium">
-                      {fullName(lead.customer.firstName, lead.customer.lastName)}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {lead.customer.email ?? lead.customer.phone ?? 'No contact'}
-                    </span>
-                  </div>
-                </TableCell>
-                <TableCell>{vehicleName(lead.vehicle.make, lead.vehicle.model, lead.vehicle.modelYear)}</TableCell>
-                <TableCell>{lead.source.name}</TableCell>
-                <TableCell>
-                  <StatusBadge status={lead.status} />
-                </TableCell>
-                <TableCell>
-                  <PriorityBadge priority={lead.priority} />
-                </TableCell>
-                <TableCell>{lead.activeAssignment?.assignedToDisplayName ?? 'Unassigned'}</TableCell>
-                <TableCell className="text-right text-muted-foreground">
-                  {relativeReceived(lead.receivedAt)}
-                </TableCell>
-              </TableRow>
-            ))}
+            {(leads?.items ?? []).map((lead) => {
+              const leadName = fullName(lead.customer.firstName, lead.customer.lastName)
+
+              return (
+                <TableRow
+                  key={lead.id}
+                  className={selectedLeadId === lead.id ? 'bg-blue-50/70' : undefined}
+                  onClick={() => onSelectLead(lead.id)}
+                >
+                  <TableCell>
+                    <Checkbox checked={selectedLeadId === lead.id} aria-label={`Select ${leadName}`} />
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="font-medium">
+                        {leadName}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {lead.customer.email ?? lead.customer.phone ?? 'No contact'}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell>{vehicleName(lead.vehicle.make, lead.vehicle.model, lead.vehicle.modelYear)}</TableCell>
+                  <TableCell>{lead.source.name}</TableCell>
+                  <TableCell>
+                    <StatusBadge status={lead.status} />
+                  </TableCell>
+                  <TableCell>
+                    <PriorityBadge priority={lead.priority} />
+                  </TableCell>
+                  <TableCell>{lead.activeAssignment?.assignedToDisplayName ?? 'Unassigned'}</TableCell>
+                  <TableCell className="text-right text-muted-foreground">
+                    {relativeReceived(lead.receivedAt)}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`View details for ${leadName}`}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onViewLead(lead.id)
+                      }}
+                    >
+                      View details
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
           </TableBody>
         </Table>
       </div>
