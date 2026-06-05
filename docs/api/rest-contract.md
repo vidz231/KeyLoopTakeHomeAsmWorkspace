@@ -71,6 +71,7 @@ Errors include `requestId`:
 | `PATCH` | `/api/v1/leads/{leadId}/status` | status update permission | `ApiEnvelope<LeadDetailResponse>` |
 | `PATCH` | `/api/v1/leads/{leadId}/assignment` | `lead:assign` | `ApiEnvelope<LeadAssignmentResponse>` |
 | `POST` | `/api/v1/leads/{leadId}/activities` | `lead:activity:create` | `ApiEnvelope<LeadActivityResponse>` |
+| `GET` | `/api/v1/notifications/stream` | authenticated active user | `text/event-stream` |
 | `GET` | `/api/v1/me` | authenticated active user | `ApiEnvelope<CurrentUserResponse>` |
 | `GET` | `/api/v1/reference-data` | authenticated active user | `ApiEnvelope<ReferenceDataResponse>` |
 | `POST` | `/api/v1/users` | admin only | `ApiEnvelope<StaffUserResponse>` |
@@ -158,6 +159,39 @@ Reference data includes the current user, active dealership sales users, active 
 ```json
 {
   "status": "CONTACTED"
+}
+```
+
+When the status changes, the backend sends a `lead-status-changed` server-sent event to online users who can already read the lead, excluding the actor. Offline users are not queued because v1 notifications are online-only.
+
+## Online Notifications
+
+```http
+GET /api/v1/notifications/stream
+```
+
+The stream uses the authenticated session cookie and returns `text/event-stream`. The browser is considered online while this SSE connection is open.
+
+Status-change event name:
+
+```text
+lead-status-changed
+```
+
+Event data:
+
+```json
+{
+  "type": "LEAD_STATUS_CHANGED",
+  "notificationId": "95000000-0000-0000-0000-000000000001",
+  "leadId": "70000000-0000-0000-0000-000000000001",
+  "customerDisplayName": "Sam Taylor",
+  "vehicleDisplayName": "2025 BMW i4",
+  "previousStatus": "NEW",
+  "newStatus": "CONTACTED",
+  "actorUserId": "20000000-0000-0000-0000-000000000001",
+  "actorDisplayName": "Alice Sales",
+  "changedAt": "2026-06-05T09:00:00Z"
 }
 ```
 

@@ -51,6 +51,7 @@ public class DefaultLeadService implements LeadService {
     private final CampaignPort campaignPort;
     private final LeadActivityPort leadActivityPort;
     private final LeadResponseMapper mapper;
+    private final LeadStatusNotificationService leadStatusNotificationService;
 
     public DefaultLeadService(
         AuthenticatedUserService authenticatedUserService,
@@ -61,7 +62,8 @@ public class DefaultLeadService implements LeadService {
         LeadSourcePort leadSourcePort,
         CampaignPort campaignPort,
         LeadActivityPort leadActivityPort,
-        LeadResponseMapper mapper
+        LeadResponseMapper mapper,
+        LeadStatusNotificationService leadStatusNotificationService
     ) {
         this.authenticatedUserService = authenticatedUserService;
         this.leadAccessPolicy = leadAccessPolicy;
@@ -72,6 +74,7 @@ public class DefaultLeadService implements LeadService {
         this.campaignPort = campaignPort;
         this.leadActivityPort = leadActivityPort;
         this.mapper = mapper;
+        this.leadStatusNotificationService = leadStatusNotificationService;
     }
 
     @Override
@@ -171,8 +174,10 @@ public class DefaultLeadService implements LeadService {
         AppUser user = authenticatedUserService.currentUser(authentication);
         Lead lead = lead(leadId);
         require(leadAccessPolicy.canUpdateStatus(user, lead));
+        LeadStatus previousStatus = lead.getStatus();
         lead.updateStatus(command.status());
         leadPort.save(lead);
+        leadStatusNotificationService.notifyStatusChanged(user, lead, previousStatus);
 
         log.info(
             "lead_service event=update_status lead_id={} status={} request_id={}",

@@ -48,3 +48,24 @@ sequenceDiagram
     DB-->>Service: Activity
     API-->>UI: ApiEnvelope<LeadActivityResponse>
 ```
+
+## Lead Status Online Notifications
+
+```mermaid
+flowchart TD
+    Previous["Previous behavior: PATCH status saved the lead and only refreshed the caller UI"]:::modified
+    Stream["Added: React opens GET /api/v1/notifications/stream while authenticated"]:::added
+    Capture["Modified: LeadService captures previous status before save"]:::modified
+    Save["Modified: LeadService saves new status through LeadPort"]:::modified
+    Recipients["Added: Notification service checks online user IDs through AppUserPort and LeadAccessPolicy"]:::added
+    Deliver["Added: Online notification port sends SSE to permitted non-actor sessions"]:::added
+    Offline["Removed logic: none; no offline notification table or queue"]:::removed
+
+    Previous --> Capture --> Save --> Recipients --> Deliver
+    Stream --> Deliver
+    Offline -. online-only scope .-> Recipients
+
+    classDef removed fill:#fee2e2,stroke:#ef4444,color:#7f1d1d
+    classDef added fill:#dcfce7,stroke:#22c55e,color:#14532d
+    classDef modified fill:#fef9c3,stroke:#eab308,color:#713f12
+```

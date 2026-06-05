@@ -17,7 +17,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.keyloop.leads.lead.application.contract.LeadNotificationContracts.LeadStatusChangedNotification;
+import com.keyloop.leads.lead.application.port.OnlineLeadNotificationPort;
 import com.keyloop.leads.testsupport.BaseIntegrationTest;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +48,7 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     private static final String CAMPAIGN = "60000000-0000-0000-0000-000000000001";
 
     @Autowired MockMvc mockMvc;
+    @Autowired OnlineLeadNotificationPort onlineLeadNotificationPort;
 
     @Test
     void givenAssignedLeadWhenSalespersonRequestsInboxThenLeadIsReturned() throws Exception {
@@ -389,6 +395,34 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
                     """))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.status").value("CONTACTED"));
+    }
+
+    @Test
+    void givenOnlineManagerWhenSalespersonUpdatesStatusThenNotificationIsDelivered() throws Exception {
+        List<LeadStatusChangedNotification> received = new CopyOnWriteArrayList<>();
+
+        try (var ignored = onlineLeadNotificationPort.subscribe(UUID.fromString(MIA_MANAGER), received::add)) {
+            mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
+                    .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {
+                          "status": "CONTACTED"
+                        }
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CONTACTED"));
+        }
+
+        assertThat(received).singleElement().satisfies(notification -> {
+            assertThat(notification.type()).isEqualTo("LEAD_STATUS_CHANGED");
+            assertThat(notification.leadId()).isEqualTo(UUID.fromString(LEAD_ASSIGNED_TO_ALICE));
+            assertThat(notification.customerDisplayName()).isEqualTo("Sam Taylor");
+            assertThat(notification.previousStatus().name()).isEqualTo("NEW");
+            assertThat(notification.newStatus().name()).isEqualTo("CONTACTED");
+            assertThat(notification.actorUserId()).isEqualTo(UUID.fromString(ALICE));
+            assertThat(notification.actorDisplayName()).isEqualTo("Alice Sales");
+        });
     }
 
     @Test

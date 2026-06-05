@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
@@ -13,6 +14,7 @@ import {
   fetchCurrentUser,
   fetchReferenceData,
 } from '@/services/reference-data-service'
+import { subscribeToLeadStatusNotifications } from '@/services/notification-service'
 import type {
   CreateLeadActivityRequest,
   CreateLeadRequest,
@@ -51,6 +53,30 @@ export function useLeadDetail(selectedLeadId?: string) {
   })
 
   return detail
+}
+
+export function useLeadNotifications(currentUserId?: string) {
+  const queryClient = useQueryClient()
+
+  useEffect(() => {
+    if (!currentUserId) {
+      return undefined
+    }
+
+    return subscribeToLeadStatusNotifications((notification) => {
+      toast.info(
+        `${notification.actorDisplayName} changed ${notification.customerDisplayName} to ${labelizeNotificationStatus(notification.newStatus)}`,
+        {
+          description: notification.vehicleDisplayName,
+        },
+      )
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['leads'] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['lead-detail'] }),
+      ])
+    })
+  }, [currentUserId, queryClient])
 }
 
 export function useLeadMutations() {
@@ -99,4 +125,12 @@ export function useLeadMutations() {
   })
 
   return { updateStatus, assign, activity, create }
+}
+
+function labelizeNotificationStatus(status: LeadStatus) {
+  return status
+    .toLowerCase()
+    .split('_')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ')
 }

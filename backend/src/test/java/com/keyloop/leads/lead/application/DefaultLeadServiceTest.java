@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.keyloop.leads.lead.application.contract.LeadContracts.CreateLeadCommand;
 import com.keyloop.leads.lead.application.contract.LeadContracts.CustomerCommand;
 import com.keyloop.leads.lead.application.contract.LeadContracts.DashboardSummaryResponse;
+import com.keyloop.leads.lead.application.contract.LeadContracts.UpdateLeadStatusCommand;
 import com.keyloop.leads.lead.application.contract.LeadContracts.VehicleCommand;
 import com.keyloop.leads.lead.application.port.CampaignPort;
 import com.keyloop.leads.lead.application.port.CustomerPort;
@@ -27,6 +28,7 @@ import com.keyloop.leads.lead.domain.Lead;
 import com.keyloop.leads.lead.domain.LeadActivity;
 import com.keyloop.leads.lead.domain.LeadPriority;
 import com.keyloop.leads.lead.domain.LeadSource;
+import com.keyloop.leads.lead.domain.LeadStatus;
 import com.keyloop.leads.lead.domain.UserRole;
 import com.keyloop.leads.lead.domain.Vehicle;
 import java.time.Instant;
@@ -57,6 +59,7 @@ class DefaultLeadServiceTest {
     @Mock CampaignPort campaignPort;
     @Mock LeadActivityPort leadActivityPort;
     @Mock LeadResponseMapper mapper;
+    @Mock LeadStatusNotificationService leadStatusNotificationService;
     @InjectMocks DefaultLeadService service;
 
     @Test
@@ -198,6 +201,24 @@ class DefaultLeadServiceTest {
         assertThat(response.contactedLeads()).isEqualTo(1);
         assertThat(response.unassignedLeads()).isEqualTo(1);
         verify(leadPort).dashboardCounts(any(), any(), eq(false), any());
+    }
+
+    @Test
+    void shouldPublishStatusNotificationWhenStatusUpdated() {
+        UUID leadId = UUID.randomUUID();
+        AppUser salesperson = user(UserRole.SALES);
+        Lead lead = mock(Lead.class);
+        when(lead.getStatus()).thenReturn(LeadStatus.NEW, LeadStatus.CONTACTED);
+        when(authenticatedUserService.currentUser(any())).thenReturn(salesperson);
+        when(leadPort.findById(leadId)).thenReturn(Optional.of(lead));
+        when(leadAccessPolicy.canUpdateStatus(salesperson, lead)).thenReturn(true);
+        when(leadActivityPort.findTimelineByLeadId(leadId)).thenReturn(List.of());
+
+        service.updateStatus(authentication(salesperson), leadId, new UpdateLeadStatusCommand(LeadStatus.CONTACTED));
+
+        verify(lead).updateStatus(LeadStatus.CONTACTED);
+        verify(leadPort).save(lead);
+        verify(leadStatusNotificationService).notifyStatusChanged(salesperson, lead, LeadStatus.NEW);
     }
 
     @Test

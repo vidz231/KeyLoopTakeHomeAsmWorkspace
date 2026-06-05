@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { LeadDashboard } from './LeadDashboard'
 import {
@@ -15,6 +15,45 @@ import {
 } from '@/test/fixtures'
 
 const requestedPaths: string[] = []
+
+class MockEventSource {
+  static instances: MockEventSource[] = []
+
+  readonly url: string
+  readonly withCredentials: boolean
+  readonly close = vi.fn()
+  private readonly listeners = new Map<string, EventListener[]>()
+
+  constructor(url: string, options?: EventSourceInit) {
+    this.url = url
+    this.withCredentials = Boolean(options?.withCredentials)
+    MockEventSource.instances.push(this)
+  }
+
+  addEventListener(type: string, listener: EventListener) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener])
+  }
+
+  removeEventListener(type: string, listener: EventListener) {
+    this.listeners.set(
+      type,
+      (this.listeners.get(type) ?? []).filter((candidate) => candidate !== listener),
+    )
+  }
+
+  emit(type: string, data: unknown) {
+    for (const listener of this.listeners.get(type) ?? []) {
+      listener(new MessageEvent(type, { data: JSON.stringify(data) }))
+    }
+  }
+}
+
+vi.mock('sonner', () => ({
+  toast: {
+    info: vi.fn(),
+    success: vi.fn(),
+  },
+}))
 
 const server = setupServer(
   http.get('*/api/v1/me', ({ request }) => {
@@ -43,7 +82,9 @@ describe('LeadDashboard', () => {
   beforeAll(() => server.listen())
   afterEach(() => {
     requestedPaths.length = 0
+    MockEventSource.instances.length = 0
     server.resetHandlers()
+    vi.unstubAllGlobals()
   })
   afterAll(() => server.close())
 
@@ -68,6 +109,51 @@ describe('LeadDashboard', () => {
         expect.arrayContaining([
           '/api/v1/me',
           '/api/v1/reference-data',
+          '/api/v1/leads/dashboard-summary',
+          '/api/v1/leads',
+          '/api/v1/leads/70000000-0000-0000-0000-000000000001',
+        ]),
+      )
+    })
+  })
+
+  it('shouldSubscribeToStatusNotificationsWhenDashboardLoads', async () => {
+    vi.stubGlobal('EventSource', MockEventSource)
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <LeadDashboard currentUser={miaManager} />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('Sam Taylor')).toBeInTheDocument()
+    expect(MockEventSource.instances[0]).toMatchObject({
+      url: '/api/v1/notifications/stream',
+      withCredentials: true,
+    })
+
+    requestedPaths.length = 0
+    MockEventSource.instances[0].emit('lead-status-changed', {
+      type: 'LEAD_STATUS_CHANGED',
+      notificationId: '95000000-0000-0000-0000-000000000001',
+      leadId: leadDetail.id,
+      customerDisplayName: 'Sam Taylor',
+      vehicleDisplayName: '2025 BMW i4',
+      previousStatus: 'NEW',
+      newStatus: 'CONTACTED',
+      actorUserId: referenceData.salesUsers[0].id,
+      actorDisplayName: 'Alice Sales',
+      changedAt: '2026-06-05T09:00:00Z',
+    })
+
+    await waitFor(() => {
+      expect(requestedPaths).toEqual(
+        expect.arrayContaining([
           '/api/v1/leads/dashboard-summary',
           '/api/v1/leads',
           '/api/v1/leads/70000000-0000-0000-0000-000000000001',

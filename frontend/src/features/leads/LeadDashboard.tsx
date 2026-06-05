@@ -9,7 +9,7 @@ import { LeadDetailPanel } from './components/LeadDetailPanel'
 import { LeadFiltersBar } from './components/LeadFiltersBar'
 import { LeadTable } from './components/LeadTable'
 import { SummaryCards } from './components/SummaryCards'
-import { useLeadDashboard, useLeadDetail, useLeadMutations } from './hooks/useLeadDashboard'
+import { useLeadDashboard, useLeadDetail, useLeadMutations, useLeadNotifications } from './hooks/useLeadDashboard'
 
 type LeadDashboardProps = {
   currentUser: CurrentUserResponse
@@ -25,6 +25,7 @@ export function LeadDashboard({ currentUser }: LeadDashboardProps) {
   const [selectedLeadId, setSelectedLeadId] = useState<string>()
   const dashboard = useLeadDashboard(filters)
   const mutations = useLeadMutations()
+  useLeadNotifications(currentUser.id)
 
   const leads = dashboard.leads.data
   const effectiveSelectedLeadId = useMemo(

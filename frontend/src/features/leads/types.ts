@@ -201,3 +201,16 @@ export type CreateLeadRequest = {
   inquiryMessage?: string
   receivedAt?: string
 }
+
+export type LeadStatusChangedNotification = {
+  type: 'LEAD_STATUS_CHANGED'
+  notificationId: string
+  leadId: string
+  customerDisplayName: string
+  vehicleDisplayName: string
+  previousStatus: LeadStatus
+  newStatus: LeadStatus
+  actorUserId: string
+  actorDisplayName: string
+  changedAt: string
+}
