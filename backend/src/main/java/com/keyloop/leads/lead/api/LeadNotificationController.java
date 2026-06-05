@@ -1,14 +1,12 @@
 package com.keyloop.leads.lead.api;
 
-import com.keyloop.leads.lead.application.AuthenticatedUserService;
 import com.keyloop.leads.lead.application.LeadNotificationInboxService;
+import com.keyloop.leads.lead.application.LeadNotificationStreamService;
+import com.keyloop.leads.lead.application.LeadNotificationStreamService.LeadNotificationStreamSubscription;
 import com.keyloop.leads.lead.api.LeadApiDtos.ApiEnvelope;
 import com.keyloop.leads.lead.application.contract.LeadNotificationContracts.LeadNotificationResponse;
 import com.keyloop.leads.lead.application.contract.LeadNotificationContracts.MarkAllNotificationsReadResponse;
 import com.keyloop.leads.lead.application.contract.LeadNotificationContracts.NotificationListResponse;
-import com.keyloop.leads.lead.application.port.OnlineLeadNotificationPort;
-import com.keyloop.leads.lead.application.port.OnlineLeadNotificationPort.OnlineLeadNotificationSubscription;
-import com.keyloop.leads.lead.domain.AppUser;
 import java.io.IOException;
 import java.util.Map;
 import java.util.UUID;
@@ -26,18 +24,15 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @RequestMapping("/api/v1/notifications")
 public class LeadNotificationController {
 
-    private final AuthenticatedUserService authenticatedUserService;
     private final LeadNotificationInboxService leadNotificationInboxService;
-    private final OnlineLeadNotificationPort onlineLeadNotificationPort;
+    private final LeadNotificationStreamService leadNotificationStreamService;
 
     public LeadNotificationController(
-        AuthenticatedUserService authenticatedUserService,
         LeadNotificationInboxService leadNotificationInboxService,
-        OnlineLeadNotificationPort onlineLeadNotificationPort
+        LeadNotificationStreamService leadNotificationStreamService
     ) {
-        this.authenticatedUserService = authenticatedUserService;
         this.leadNotificationInboxService = leadNotificationInboxService;
-        this.onlineLeadNotificationPort = onlineLeadNotificationPort;
+        this.leadNotificationStreamService = leadNotificationStreamService;
     }
 
     @GetMapping
@@ -65,10 +60,9 @@ public class LeadNotificationController {
 
     @GetMapping(path = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(Authentication authentication) {
-        AppUser user = authenticatedUserService.currentUser(authentication);
         SseEmitter emitter = new SseEmitter(0L);
-        OnlineLeadNotificationSubscription subscription = onlineLeadNotificationPort.subscribe(
-            user.getId(),
+        LeadNotificationStreamSubscription subscription = leadNotificationStreamService.subscribe(
+            authentication,
             notification -> emitter.send(SseEmitter.event()
                 .name("lead-status-changed")
                 .data(notification))
@@ -81,7 +75,7 @@ public class LeadNotificationController {
         try {
             emitter.send(SseEmitter.event()
                 .name("connected")
-                .data(Map.of("userId", user.getId())));
+                .data(Map.of("userId", subscription.userId())));
         } catch (IOException | RuntimeException exception) {
             subscription.close();
             emitter.completeWithError(exception);

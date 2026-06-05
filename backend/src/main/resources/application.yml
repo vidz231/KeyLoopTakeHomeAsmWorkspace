@@ -12,6 +12,7 @@ spring:
       maximum-pool-size: 4
       minimum-idle: 1
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: validate
     properties:
