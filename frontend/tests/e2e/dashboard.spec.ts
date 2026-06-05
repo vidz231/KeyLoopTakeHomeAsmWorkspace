@@ -41,21 +41,41 @@ test('givenDesktopDashboardWhenViewDetailsClickedThenLeadDetailSheetOpens', asyn
   await expect(page.getByText('Activity Timeline')).toBeVisible()
 })
 
-test('givenLeadDetailSheetOpenWhenStatusUpdatedThenTableAndSheetRefresh', async ({ page }) => {
+test('givenLeadSelectedWhenStatusUpdatedThroughActionDialogThenTableAndDetailRefresh', async ({ page }) => {
   await installApiMocks(page)
   await page.goto('/')
 
   await page.getByRole('button', { name: 'View details for Sam Taylor' }).click()
   await expect(page.getByRole('dialog', { name: 'Lead detail' })).toBeVisible()
-  await page.getByLabel('Lead status').click()
+  await page.getByRole('button', { name: 'Change Status' }).click()
+  const statusDialog = page.getByRole('dialog', { name: 'Change lead status' })
+  await expect(statusDialog).toBeVisible()
+  await statusDialog.getByLabel('Lead status').click()
   await page.getByRole('option', { name: 'Contacted' }).click()
-  await page.getByLabel('Status reason').fill('Customer confirmed email follow-up.')
-  await page.getByRole('button', { name: 'Save Status' }).click()
+  await statusDialog.getByLabel('Status reason').fill('Customer confirmed email follow-up.')
+  await statusDialog.getByRole('button', { name: 'Save Status' }).click()
 
   await expect(page.getByText('Lead status updated')).toBeVisible()
   await expect(page.getByText('Contacted').first()).toBeVisible()
   await expect(activityTimeline(page).getByText('Status changed from New to Contacted', { exact: true })).toBeVisible()
   await expect(page.getByText('Customer confirmed email follow-up.')).toBeVisible()
+})
+
+test('givenActivityTimelineHasManyItemsWhenDashboardLoadsThenTimelineScrollsInsideFixedHeight', async ({ page }) => {
+  await installApiMocks(page, { lead: leadWithManyActivities() })
+  await page.goto('/')
+
+  await page.getByRole('button', { name: 'View details for Sam Taylor' }).click()
+  const timeline = page.getByTestId('activity-timeline-scroll')
+  await expect(timeline).toBeVisible()
+  await expect(timeline).toHaveCSS('overflow-y', 'auto')
+
+  const metrics = await timeline.evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+  }))
+  expect(metrics.clientHeight).toBeGreaterThan(250)
+  expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight)
 })
 
 test('givenLeadDetailSheetOpenWhenRealtimeStatusEventArrivesThenTableAndSheetRefresh', async ({ page }) => {
@@ -75,21 +95,47 @@ test('givenLeadDetailSheetOpenWhenRealtimeStatusEventArrivesThenTableAndSheetRef
   })
 
   await expect(page.getByText('Contacted').first()).toBeVisible()
-  await page.getByLabel('Lead status').click()
+  await page.getByRole('button', { name: 'Change Status' }).click()
+  await page.getByRole('dialog', { name: 'Change lead status' }).getByLabel('Lead status').click()
   await expect(page.getByRole('option', { name: 'Contacted' })).toBeVisible()
 })
 
-test('givenLeadDetailSheetOpenWhenActivitySubmittedThenTimelineAndToastUpdate', async ({ page }) => {
+test('givenActivityDialogSubmittedWhenApiSucceedsThenTimelineAndToastUpdate', async ({ page }) => {
   await installApiMocks(page)
   await page.goto('/')
 
   await page.getByRole('button', { name: 'View details for Sam Taylor' }).click()
   await expect(page.getByRole('dialog', { name: 'Lead detail' })).toBeVisible()
-  await page.getByRole('textbox', { name: 'Summary' }).fill('Called customer from dashboard')
   await page.getByRole('button', { name: 'Log Activity' }).click()
+  const activityDialog = page.getByRole('dialog', { name: 'Log activity' })
+  await expect(activityDialog).toBeVisible()
+  await activityDialog.getByRole('textbox', { name: 'Summary' }).fill('Called customer from dashboard')
+  await activityDialog.getByRole('button', { name: 'Save Activity' }).click()
 
   await expect(page.getByText('Activity logged')).toBeVisible()
   await expect(activityTimeline(page).getByText('Called customer from dashboard', { exact: true })).toBeVisible()
+})
+
+test('givenClosedStatusSelectedWhenConfirmationAcceptedThenLeadStatusUpdates', async ({ page }) => {
+  await installApiMocks(page)
+  await page.goto('/')
+
+  await page.getByRole('button', { name: 'View details for Sam Taylor' }).click()
+  await expect(page.getByRole('dialog', { name: 'Lead detail' })).toBeVisible()
+  await page.getByRole('button', { name: 'Change Status' }).click()
+  const statusDialog = page.getByRole('dialog', { name: 'Change lead status' })
+  await statusDialog.getByLabel('Lead status').click()
+  await page.getByRole('option', { name: 'Closed Lost' }).click()
+  await statusDialog.getByRole('button', { name: 'Save Status' }).click()
+
+  const confirmDialog = page.getByRole('dialog', { name: 'Confirm status change' })
+  await expect(confirmDialog).toBeVisible()
+  await expect(confirmDialog.getByText('Sam Taylor will be marked as Closed Lost.')).toBeVisible()
+  await confirmDialog.getByRole('button', { name: 'Confirm Status Change' }).click()
+
+  await expect(page.getByText('Lead status updated')).toBeVisible()
+  await expect(page.getByText('Closed Lost').first()).toBeVisible()
+  await expect(activityTimeline(page).getByText('Status changed from New to Closed Lost', { exact: true })).toBeVisible()
 })
 
 test('givenAuthenticatedManagerWhenHeaderSearchEnteredThenInboxRequestsQueryAndShowsFilteredResults', async ({ page }) => {
@@ -295,11 +341,15 @@ type ApiMocks = {
 
 async function installApiMocks(
   page: Page,
-  options: { startUnauthenticated?: boolean; loginUser?: CurrentUserResponse } = {},
+  options: {
+    startUnauthenticated?: boolean
+    loginUser?: CurrentUserResponse
+    lead?: LeadDetailResponse
+  } = {},
 ): Promise<ApiMocks> {
   await installRealtimeEventSource(page)
-  let currentLead: LeadDetailResponse = leadDetail
-  let currentLeads: LeadSummaryResponse[] = [leadDetail, jordanLead]
+  let currentLead: LeadDetailResponse = options.lead ?? leadDetail
+  let currentLeads: LeadSummaryResponse[] = [currentLead, jordanLead]
   let currentNotifications: NotificationListResponse = notificationsPage
   let currentUser = options.loginUser ?? miaManager
   let isAuthenticated = !options.startUnauthenticated
@@ -531,6 +581,21 @@ function latestLeadParam(api: ApiMocks, key: string) {
 
 function activityTimeline(page: Page) {
   return page.getByRole('heading', { name: 'Activity Timeline' }).locator('..')
+}
+
+function leadWithManyActivities(): LeadDetailResponse {
+  const activities = Array.from({ length: 18 }, (_, index) => ({
+    ...leadDetail.activities[0],
+    id: `90000000-0000-0000-0000-${String(index + 1).padStart(12, '0')}`,
+    summary: `Long timeline activity ${String(index + 1).padStart(2, '0')}`,
+    occurredAt: `2026-05-29T08:${String(index).padStart(2, '0')}:00Z`,
+    createdAt: `2026-05-29T08:${String(index).padStart(2, '0')}:01Z`,
+  }))
+  return {
+    ...leadDetail,
+    activities,
+    lastActivity: activities[activities.length - 1],
+  }
 }
 
 function matchesLeadSearch(lead: LeadSummaryResponse, query: string) {

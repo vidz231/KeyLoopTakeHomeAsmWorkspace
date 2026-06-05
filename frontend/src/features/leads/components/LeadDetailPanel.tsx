@@ -1,7 +1,22 @@
 import { useMemo, useState } from 'react'
-import { MailIcon, PhoneIcon, SaveIcon } from 'lucide-react'
+import {
+  CheckIcon,
+  ClipboardListIcon,
+  MailIcon,
+  MessageSquarePlusIcon,
+  PhoneIcon,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -37,14 +52,6 @@ type LeadDetailPanelProps = {
   onLogActivity: (leadId: string, request: CreateLeadActivityRequest) => void
 }
 
-type StatusDraft = {
-  leadId: string
-  baseStatus: LeadStatus
-  selectedStatus: LeadStatus
-  reason: string
-  error?: string
-}
-
 export function LeadDetailPanel({
   lead,
   referenceData,
@@ -55,20 +62,8 @@ export function LeadDetailPanel({
   onAssign,
   onLogActivity,
 }: LeadDetailPanelProps) {
-  const [activityType, setActivityType] = useState<LeadActivityType>('NOTE')
-  const [summary, setSummary] = useState('')
-  const [notes, setNotes] = useState('')
-  const [summaryError, setSummaryError] = useState<string>()
-  const [statusDraft, setStatusDraft] = useState<StatusDraft>()
-
   const allStatusOptions = referenceData?.statuses ?? []
-  const activityOptions = useMemo(
-    () => (referenceData?.activityTypes ?? []).filter((activity) => activity.value !== 'STATUS_CHANGE'),
-    [referenceData?.activityTypes],
-  )
-  const effectiveActivityType: LeadActivityType = activityOptions.some((activity) => activity.value === activityType)
-    ? activityType
-    : ((activityOptions[0]?.value as LeadActivityType | undefined) ?? 'NOTE')
+  const activityOptions = referenceData?.activityTypes ?? []
   const activeAssignee = lead?.activeAssignment?.assignedToUserId
 
   const orderedActivities = useMemo(
@@ -90,51 +85,6 @@ export function LeadDetailPanel({
         </CardContent>
       </Card>
     )
-  }
-
-  const activeStatusDraft =
-    statusDraft?.leadId === lead.id && statusDraft.baseStatus === lead.status ? statusDraft : undefined
-  const selectedStatus = activeStatusDraft?.selectedStatus ?? lead.status
-  const statusReason = activeStatusDraft?.reason ?? ''
-  const statusReasonError = activeStatusDraft?.error
-  const statusOptions = statusOptionsForLead(lead.status, allStatusOptions)
-
-  const updateStatusDraft = (changes: Partial<Omit<StatusDraft, 'leadId' | 'baseStatus'>>) => {
-    setStatusDraft({
-      leadId: lead.id,
-      baseStatus: lead.status,
-      selectedStatus,
-      reason: statusReason,
-      ...changes,
-    })
-  }
-
-  const submitActivity = () => {
-    if (!summary.trim()) {
-      setSummaryError('Activity summary is required.')
-      return
-    }
-    setSummaryError(undefined)
-    onLogActivity(lead.id, {
-      type: effectiveActivityType,
-      summary: summary.trim(),
-      notes: notes.trim() || undefined,
-      occurredAt: new Date().toISOString(),
-    })
-    setSummary('')
-    setNotes('')
-  }
-
-  const submitStatus = () => {
-    if (selectedStatus === lead.status) {
-      return
-    }
-    if (statusReason.length > 2000) {
-      updateStatusDraft({ error: 'Status reason must be 2000 characters or fewer.' })
-      return
-    }
-    onStatusChange(lead.id, selectedStatus, statusReason.trim() || undefined)
-    updateStatusDraft({ error: undefined })
   }
 
   return (
@@ -200,30 +150,32 @@ export function LeadDetailPanel({
           </div>
         </section>
 
-        <section className="grid gap-3 sm:grid-cols-2">
-          <label className="flex min-w-0 flex-col gap-1">
-            <span className="text-xs text-muted-foreground">Status</span>
-            <Select
-              value={selectedStatus}
-              onValueChange={(next) =>
-                updateStatusDraft({ selectedStatus: String(next) as LeadStatus, error: undefined })
-              }
-              items={statusOptions.map((status) => ({ label: status.label, value: status.value }))}
-            >
-              <SelectTrigger className="w-full" aria-label="Lead status">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {statusOptions.map((status) => (
-                    <SelectItem key={status.value} value={status.value}>
-                      {status.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </label>
+        <section
+          aria-label="Lead actions"
+          className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">Current status</span>
+            <StatusBadge status={lead.status} />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <ChangeLeadStatusDialog
+              key={`${lead.id}-${lead.status}`}
+              lead={lead}
+              statusOptions={allStatusOptions}
+              isBusy={isBusy}
+              onStatusChange={onStatusChange}
+            />
+            <LogActivityDialog
+              lead={lead}
+              activityOptions={activityOptions}
+              isBusy={isBusy}
+              onLogActivity={onLogActivity}
+            />
+          </div>
+        </section>
+
+        <section className="grid gap-3">
           <label className="flex min-w-0 flex-col gap-1">
             <span className="text-xs text-muted-foreground">Assign To</span>
             <Select
@@ -249,36 +201,19 @@ export function LeadDetailPanel({
               </SelectContent>
             </Select>
           </label>
-          <div className="flex flex-col gap-2 sm:col-span-2">
-            <Label htmlFor="status-reason">Status reason</Label>
-            <Textarea
-              id="status-reason"
-              aria-invalid={Boolean(statusReasonError)}
-              value={statusReason}
-              onChange={(event) => updateStatusDraft({ reason: event.target.value, error: undefined })}
-              placeholder="Optional reason for status change"
-            />
-            {statusReasonError && (
-              <span className="text-sm text-destructive" role="alert">
-                {statusReasonError}
-              </span>
-            )}
-            <Button
-              className="w-full sm:self-end sm:w-auto"
-              disabled={isBusy || selectedStatus === lead.status}
-              onClick={submitStatus}
-            >
-              <SaveIcon data-icon="inline-start" />
-              Save Status
-            </Button>
-          </div>
         </section>
 
         <Separator />
 
-        <section className="flex flex-col gap-3">
-          <h3 className="text-sm font-semibold">Activity Timeline</h3>
-          <div className="flex flex-col gap-3">
+        <section className="flex flex-col gap-3" aria-labelledby="activity-timeline-heading">
+          <h3 id="activity-timeline-heading" className="text-sm font-semibold">
+            Activity Timeline
+          </h3>
+          <section
+            aria-label="Activity Timeline entries"
+            className="flex h-72 flex-col gap-3 overflow-y-auto pr-2"
+            data-testid="activity-timeline-scroll"
+          >
             {orderedActivities.map((activity) => (
               <div key={activity.id} className="grid grid-cols-[10px_1fr] gap-3 text-sm">
                 <span className="mt-1.5 size-2 rounded-full bg-primary" aria-hidden="true" />
@@ -297,19 +232,311 @@ export function LeadDetailPanel({
                 </div>
               </div>
             ))}
-          </div>
+          </section>
         </section>
+      </CardContent>
+    </Card>
+  )
+}
 
-        <Separator />
+type ChangeLeadStatusDialogProps = {
+  lead: LeadDetailResponse
+  statusOptions: ReferenceDataResponse['statuses']
+  isBusy?: boolean
+  onStatusChange: (leadId: string, status: LeadStatus, reason?: string) => void
+}
 
-        <section className="flex flex-col gap-3">
-          <h3 className="text-sm font-semibold">Log Activity</h3>
+type PendingStatusConfirmation = {
+  status: LeadStatus
+  reason?: string
+}
+
+type StatusDialogState = {
+  open: boolean
+  selectedStatus?: LeadStatus
+  reason: string
+  reasonError?: string
+  pendingConfirmation?: PendingStatusConfirmation
+}
+
+const closedStatusDialogState: StatusDialogState = {
+  open: false,
+  reason: '',
+}
+
+function ChangeLeadStatusDialog({
+  lead,
+  statusOptions,
+  isBusy,
+  onStatusChange,
+}: ChangeLeadStatusDialogProps) {
+  const [dialogState, setDialogState] = useState<StatusDialogState>(closedStatusDialogState)
+  const allowedStatusOptions = useMemo(
+    () => statusOptionsForLead(lead.status, statusOptions),
+    [lead.status, statusOptions],
+  )
+  const selectedStatus = dialogState.selectedStatus ?? lead.status
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    setDialogState(nextOpen ? { open: true, reason: '' } : closedStatusDialogState)
+  }
+
+  const submitStatus = () => {
+    if (selectedStatus === lead.status) {
+      setDialogState(closedStatusDialogState)
+      return
+    }
+    if (dialogState.reason.length > 2000) {
+      setDialogState((current) => ({
+        ...current,
+        reasonError: 'Status reason must be 2000 characters or fewer.',
+      }))
+      return
+    }
+
+    const trimmedReason = dialogState.reason.trim() || undefined
+    if (isTerminalStatus(selectedStatus)) {
+      setDialogState((current) => ({
+        ...current,
+        pendingConfirmation: { status: selectedStatus, reason: trimmedReason },
+      }))
+      return
+    }
+
+    onStatusChange(lead.id, selectedStatus, trimmedReason)
+    setDialogState(closedStatusDialogState)
+  }
+
+  const confirmStatusChange = () => {
+    if (!dialogState.pendingConfirmation) {
+      return
+    }
+    onStatusChange(
+      lead.id,
+      dialogState.pendingConfirmation.status,
+      dialogState.pendingConfirmation.reason,
+    )
+    setDialogState(closedStatusDialogState)
+  }
+
+  return (
+    <>
+      <Dialog open={dialogState.open} onOpenChange={handleOpenChange}>
+        <DialogTrigger render={<Button variant="outline" />}>
+          <ClipboardListIcon data-icon="inline-start" />
+          Change Status
+        </DialogTrigger>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Change lead status</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <label className="flex flex-col gap-2">
+              <Label>Lead status</Label>
+              <Select
+                value={selectedStatus}
+                onValueChange={(next) => {
+                  setDialogState((current) => ({
+                    ...current,
+                    selectedStatus: String(next) as LeadStatus,
+                    reasonError: undefined,
+                  }))
+                }}
+                items={allowedStatusOptions.map((status) => ({
+                  label: status.label,
+                  value: status.value,
+                }))}
+              >
+                <SelectTrigger className="w-full" aria-label="Lead status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {allowedStatusOptions.map((status) => (
+                      <SelectItem key={status.value} value={status.value}>
+                        {status.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </label>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="status-reason">Status reason</Label>
+              <Textarea
+                id="status-reason"
+                aria-invalid={Boolean(dialogState.reasonError)}
+                value={dialogState.reason}
+                onChange={(event) => {
+                  setDialogState((current) => ({
+                    ...current,
+                    reason: event.target.value,
+                    reasonError: undefined,
+                  }))
+                }}
+                placeholder="Optional reason for status change"
+              />
+              {dialogState.reasonError && (
+                <span className="text-sm text-destructive" role="alert">
+                  {dialogState.reasonError}
+                </span>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              disabled={isBusy || selectedStatus === lead.status}
+              onClick={submitStatus}
+            >
+              <CheckIcon data-icon="inline-start" />
+              Save Status
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <ConfirmStatusChangeDialog
+        lead={lead}
+        open={Boolean(dialogState.pendingConfirmation)}
+        status={dialogState.pendingConfirmation?.status}
+        isBusy={isBusy}
+        onCancel={() =>
+          setDialogState((current) => ({ ...current, pendingConfirmation: undefined }))
+        }
+        onConfirm={confirmStatusChange}
+      />
+    </>
+  )
+}
+
+type ConfirmStatusChangeDialogProps = {
+  lead: LeadDetailResponse
+  open: boolean
+  status?: LeadStatus
+  isBusy?: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}
+
+function ConfirmStatusChangeDialog({
+  lead,
+  open,
+  status,
+  isBusy,
+  onCancel,
+  onConfirm,
+}: ConfirmStatusChangeDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onCancel()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Confirm status change</DialogTitle>
+          <DialogDescription>
+            {fullName(lead.customer.firstName, lead.customer.lastName)} will be marked as{' '}
+            {status ? labelize(status) : 'closed'}.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button disabled={isBusy} onClick={onConfirm}>
+            Confirm Status Change
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+type LogActivityDialogProps = {
+  lead: LeadDetailResponse
+  activityOptions: ReferenceDataResponse['activityTypes']
+  isBusy?: boolean
+  onLogActivity: (leadId: string, request: CreateLeadActivityRequest) => void
+}
+
+type ActivityDialogState = {
+  open: boolean
+  activityType?: LeadActivityType
+  summary: string
+  notes: string
+  summaryError?: string
+}
+
+const closedActivityDialogState: ActivityDialogState = {
+  open: false,
+  summary: '',
+  notes: '',
+}
+
+function LogActivityDialog({
+  lead,
+  activityOptions,
+  isBusy,
+  onLogActivity,
+}: LogActivityDialogProps) {
+  const manualActivityOptions = useMemo(
+    () => activityOptions.filter((activity) => activity.value !== 'STATUS_CHANGE'),
+    [activityOptions],
+  )
+  const initialActivityType =
+    (manualActivityOptions[0]?.value as LeadActivityType | undefined) ?? 'NOTE'
+  const [dialogState, setDialogState] = useState<ActivityDialogState>(closedActivityDialogState)
+  const activityType = dialogState.activityType ?? initialActivityType
+
+  const effectiveActivityType: LeadActivityType = manualActivityOptions.some(
+    (activity) => activity.value === activityType,
+  )
+    ? activityType
+    : initialActivityType
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    setDialogState(
+      nextOpen
+        ? { open: true, activityType: initialActivityType, summary: '', notes: '' }
+        : closedActivityDialogState,
+    )
+  }
+
+  const submitActivity = () => {
+    if (!dialogState.summary.trim()) {
+      setDialogState((current) => ({
+        ...current,
+        summaryError: 'Activity summary is required.',
+      }))
+      return
+    }
+    onLogActivity(lead.id, {
+      type: effectiveActivityType,
+      summary: dialogState.summary.trim(),
+      notes: dialogState.notes.trim() || undefined,
+      occurredAt: new Date().toISOString(),
+    })
+    setDialogState(closedActivityDialogState)
+  }
+
+  return (
+    <Dialog open={dialogState.open} onOpenChange={handleOpenChange}>
+      <DialogTrigger render={<Button />}>
+        <MessageSquarePlusIcon data-icon="inline-start" />
+        Log Activity
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Log activity</DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-4">
           <Tabs
             value={effectiveActivityType}
-            onValueChange={(next) => setActivityType(String(next) as LeadActivityType)}
+            onValueChange={(next) =>
+              setDialogState((current) => ({
+                ...current,
+                activityType: String(next) as LeadActivityType,
+              }))
+            }
           >
             <TabsList>
-              {activityOptions.map((activity) => (
+              {manualActivityOptions.map((activity) => (
                 <TabsTrigger key={activity.value} value={activity.value}>
                   {activity.label}
                 </TabsTrigger>
@@ -320,14 +547,20 @@ export function LeadDetailPanel({
             <Label htmlFor="activity-summary">Summary</Label>
             <Textarea
               id="activity-summary"
-              aria-invalid={Boolean(summaryError)}
-              value={summary}
-              onChange={(event) => setSummary(event.target.value)}
+              aria-invalid={Boolean(dialogState.summaryError)}
+              value={dialogState.summary}
+              onChange={(event) =>
+                setDialogState((current) => ({
+                  ...current,
+                  summary: event.target.value,
+                  summaryError: undefined,
+                }))
+              }
               placeholder="Add a follow-up note..."
             />
-            {summaryError && (
+            {dialogState.summaryError && (
               <span className="text-sm text-destructive" role="alert">
-                {summaryError}
+                {dialogState.summaryError}
               </span>
             )}
           </div>
@@ -335,17 +568,21 @@ export function LeadDetailPanel({
             <Label htmlFor="activity-notes">Notes</Label>
             <Textarea
               id="activity-notes"
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
+              value={dialogState.notes}
+              onChange={(event) =>
+                setDialogState((current) => ({ ...current, notes: event.target.value }))
+              }
               placeholder="Optional details"
             />
           </div>
-          <Button className="w-full sm:self-end sm:w-auto" disabled={isBusy} onClick={submitActivity}>
-            Log Activity
+        </div>
+        <DialogFooter>
+          <Button disabled={isBusy} onClick={submitActivity}>
+            Save Activity
           </Button>
-        </section>
-      </CardContent>
-    </Card>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -354,4 +591,8 @@ function activityDisplayTitle(activity: LeadDetailResponse['activities'][number]
     return `Status changed from ${labelize(activity.previousStatus)} to ${labelize(activity.newStatus)}`
   }
   return activity.summary
+}
+
+function isTerminalStatus(status: LeadStatus) {
+  return status === 'CLOSED_WON' || status === 'CLOSED_LOST'
 }
