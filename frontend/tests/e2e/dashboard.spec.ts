@@ -106,6 +106,61 @@ test('givenAuthenticatedManagerWhenHeaderSearchEnteredThenInboxRequestsQueryAndS
   await expect(page.getByText('Jordan Morgan')).not.toBeVisible()
 })
 
+test('givenDashboardUrlHasStateWhenPageLoadsThenInboxAndDetailStateAreRestored', async ({ page }) => {
+  const api = await installApiMocks(page)
+  await page.goto(`/?external=keep&status=NEW&sourceCode=WEB&page=1&leadId=${leadDetail.id}`)
+
+  await expect(page.getByRole('heading', { name: 'Lead Inbox' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Lead detail' })).toBeVisible()
+  await expect(page.getByText('Activity Timeline')).toBeVisible()
+  await expect.poll(() => latestLeadParam(api, 'status')).toBe('NEW')
+  await expect.poll(() => latestLeadParam(api, 'sourceCode')).toBe('WEB')
+  await expect.poll(() => latestLeadParam(api, 'page')).toBe('1')
+  await expect.poll(() => latestLeadParam(api, 'limit')).toBe('10')
+  expect(new URL(page.url()).searchParams.get('external')).toBe('keep')
+})
+
+test('givenDashboardFiltersChangeWhenUserUsesControlsThenQueryParamsAreUpdated', async ({ page }) => {
+  await installApiMocks(page)
+  await page.goto('/?external=keep')
+
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('1')
+
+  await page.getByRole('textbox', { name: 'Search leads' }).fill('Sam')
+
+  await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('Sam')
+  expect(new URL(page.url()).searchParams.get('page')).toBeNull()
+  expect(new URL(page.url()).searchParams.get('external')).toBe('keep')
+
+  await page.getByRole('button', { name: 'View details for Sam Taylor' }).click()
+
+  await expect.poll(() => new URL(page.url()).searchParams.get('leadId')).toBe(leadDetail.id)
+})
+
+test('givenBrowserBackAfterStateChangeWhenNavigationOccursThenPreviousDashboardStateIsRestored', async ({ page }) => {
+  await installApiMocks(page)
+  await page.goto('/')
+
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('1')
+
+  await page.getByRole('button', { name: 'View details for Sam Taylor' }).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('leadId')).toBe(leadDetail.id)
+  await expect(page.getByRole('dialog', { name: 'Lead detail' })).toBeVisible()
+
+  await page.goBack()
+
+  await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('1')
+  await expect.poll(() => new URL(page.url()).searchParams.get('leadId')).toBeNull()
+  await expect(page.locator('[data-slot="sheet-content"]')).toHaveCount(0)
+
+  await page.goBack()
+
+  await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBeNull()
+  await expect.poll(() => new URL(page.url()).searchParams.get('leadId')).toBeNull()
+})
+
 test('givenHeaderSearchHasNoMatchesWhenDashboardUpdatesThenEmptyStateAndClearFiltersAreShown', async ({ page }) => {
   const api = await installApiMocks(page)
   await page.goto('/')
@@ -468,6 +523,10 @@ async function installApiMocks(
 function latestLeadSearch(api: ApiMocks) {
   const latest = api.leadRequests.at(-1)
   return latest ? latest.searchParams.toString() : ''
+}
+
+function latestLeadParam(api: ApiMocks, key: string) {
+  return api.leadRequests.at(-1)?.searchParams.get(key)
 }
 
 function activityTimeline(page: Page) {

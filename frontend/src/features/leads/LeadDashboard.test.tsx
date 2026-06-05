@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
+import { useState } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { LeadDashboard } from './LeadDashboard'
@@ -170,6 +171,7 @@ describe('LeadDashboard', () => {
             currentUser={miaManager}
             filters={initialFilters}
             onFiltersChange={() => undefined}
+            onSelectedLeadChange={() => undefined}
           />
         </TooltipProvider>
       </QueryClientProvider>,
@@ -205,14 +207,24 @@ function renderDashboard() {
     defaultOptions: { queries: { retry: false } },
   })
 
+  function LeadDashboardHarness() {
+    const [selectedLeadId, setSelectedLeadId] = useState<string>()
+
+    return (
+      <LeadDashboard
+        currentUser={miaManager}
+        filters={initialFilters}
+        onFiltersChange={() => undefined}
+        selectedLeadId={selectedLeadId}
+        onSelectedLeadChange={(leadId) => setSelectedLeadId(leadId)}
+      />
+    )
+  }
+
   render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <LeadDashboard
-          currentUser={miaManager}
-          filters={initialFilters}
-          onFiltersChange={() => undefined}
-        />
+        <LeadDashboardHarness />
       </TooltipProvider>
     </QueryClientProvider>,
   )

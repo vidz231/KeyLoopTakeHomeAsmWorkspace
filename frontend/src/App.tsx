@@ -6,15 +6,22 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AuthScreen } from '@/features/auth/AuthScreen'
 import { LeadDashboard } from '@/features/leads/LeadDashboard'
-import { DEFAULT_LEAD_FILTERS, nextLeadFiltersForHeaderSearch } from '@/features/leads/lead-filter-utils'
-import type { CurrentUserResponse, LeadFilters, LoginRequest } from '@/features/leads/types'
+import { useLeadDashboardUrlState } from '@/features/leads/lead-dashboard-url-state'
+import { nextLeadFiltersForHeaderSearch } from '@/features/leads/lead-filter-utils'
+import type { CurrentUserResponse, LoginRequest } from '@/features/leads/types'
 import { clearCsrfToken } from '@/lib/api-client'
 import { login, logout } from '@/services/auth-service'
 import { fetchCurrentUser } from '@/services/reference-data-service'
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState<CurrentUserResponse | null>()
-  const [leadFilters, setLeadFilters] = useState<LeadFilters>(DEFAULT_LEAD_FILTERS)
+  const {
+    state: leadDashboardState,
+    setFilters: setLeadFilters,
+    setLeadId,
+    reset: resetLeadDashboardState,
+  } = useLeadDashboardUrlState()
+  const leadFilters = leadDashboardState.filters
   const queryClient = useMemo(
     () =>
       new QueryClient({
@@ -50,24 +57,24 @@ export default function App() {
     const onUnauthorized = () => {
       clearCsrfToken()
       queryClient.clear()
-      setLeadFilters(DEFAULT_LEAD_FILTERS)
+      resetLeadDashboardState()
       setCurrentUser(null)
     }
     window.addEventListener('keyloop:unauthorized', onUnauthorized)
     return () => window.removeEventListener('keyloop:unauthorized', onUnauthorized)
-  }, [queryClient])
+  }, [queryClient, resetLeadDashboardState])
 
   async function handleLogin(request: LoginRequest) {
     const user = await login(request)
     queryClient.clear()
-    setLeadFilters(DEFAULT_LEAD_FILTERS)
+    resetLeadDashboardState()
     setCurrentUser(user)
   }
 
   async function handleLogout() {
     await logout().catch(() => undefined)
     queryClient.clear()
-    setLeadFilters(DEFAULT_LEAD_FILTERS)
+    resetLeadDashboardState()
     setCurrentUser(null)
   }
 
@@ -104,6 +111,8 @@ export default function App() {
               currentUser={currentUser}
               filters={leadFilters}
               onFiltersChange={setLeadFilters}
+              selectedLeadId={leadDashboardState.leadId}
+              onSelectedLeadChange={setLeadId}
             />
           </AppShell>
         )}
