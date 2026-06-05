@@ -30,7 +30,7 @@ C4Container
 |---|---|
 | ReactJS + Datadog RUM | Browser dashboard for lead workflows, frontend error tracking, resource telemetry, and first-party `/api/**` trace header injection when root `.env` values are present. |
 | Spring Boot + Datadog Java Agent | REST API for business logic plus HTTP, JDBC, JVM, and error telemetry without changing controller or service call boundaries. |
-| Datadog Agent | Uses `DD_API_KEY` from the workspace root `.env` to forward APM, logs, and runtime telemetry to Datadog. |
+| Datadog Agent | Uses `DD_API_KEY` and `DD_SITE` from the workspace root `.env` to forward APM, logs, and runtime telemetry to the matching Datadog site. |
 | PostgreSQL | Persistent CRM data store. |
 
 ## Observability Workflow
@@ -42,8 +42,8 @@ flowchart LR
   RUM["Datadog RUM\nnew: views, resources, errors, trace headers"]:::added
   API["Spring Boot API\nmodified: keeps request id, accepts trace headers"]:::modified
   JavaAgent["Datadog Java Agent\nnew: HTTP, JDBC, JVM traces/metrics"]:::added
-  Logs["JSON logs\nmodified: redacted metadata + request_id + dd trace ids"]:::modified
-  Agent["Datadog Agent\nnew: ships APM/logs/metrics using root .env secret"]:::added
+  Logs["JSON logs\nmodified: redacted metadata + request_id + agent-injected dd fields"]:::modified
+  Agent["Datadog Agent\nnew: ships APM/logs/metrics using root .env key and site"]:::added
   DD["Datadog platform\nnew: dashboards, APM, RUM, logs, alerts"]:::added
 
   Old -. replaced by .-> Agent

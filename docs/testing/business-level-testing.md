@@ -17,7 +17,7 @@ As a Keyloop reviewer, I want each documented requirement mapped to business and
 Acceptance criteria:
 
 - Given FR-001 through FR-006, when this pack is reviewed, then every functional requirement has a business scenario, REST endpoint, actor, and automated coverage reference.
-- Given NFR-001 through NFR-019, when this pack is reviewed, then security, request correlation, logging redaction, architecture boundaries, Flyway, and build operability have coverage references.
+- Given NFR-001 through NFR-022, when this pack is reviewed, then security, request correlation, logging redaction, architecture boundaries, Datadog observability, Flyway, and build operability have coverage references.
 - Given a documented capability is intentionally future scope, when it appears in the matrix, then the pack marks it as future scope rather than implying it is implemented.
 
 ### Lead Lifecycle Acceptance
@@ -55,7 +55,7 @@ Acceptance criteria:
 | RBAC | Role permissions match dealership and assignment rules | Website Integration, Sales, Manager, Admin | Lead access policy | `DefaultLeadAccessPolicyTest`, lead API authorization scenarios |
 | Request correlation | Provided request IDs are echoed; missing IDs are generated; error bodies carry `requestId`; Datadog trace headers do not break request id behavior | All callers | `RequestLoggingFilter`, `GlobalExceptionHandler` | `givenRequestIdHeaderWhenCallingApiThenResponseEchoesRequestId`, `givenRequestWithoutRequestIdWhenCallingApiThenGeneratedRequestIdIsEchoed`, `givenDatadogTraceHeadersWhenCallingApiThenRequestIdIsStillEchoed`, error-path integration tests |
 | Logging redaction | Request logging does not expose tokens, email, phone, messages, or notes in query strings, including structured JSON request logs | Operators | `LogRedactor`, structured logging | `shouldRedactSensitiveQueryValuesWhenRequestLogged`, `shouldRedactBearerTokenEmailPhoneAndNotesWhenRequestLogged`, `shouldRedactSensitiveValuesWhenJsonRequestLogsAreWritten` |
-| Datadog observability | Backend health survives missing Datadog env; CORS allows Datadog RUM trace headers; frontend RUM is optional and keeps auth working | Operators, Reviewers | Datadog RUM, Datadog Agent, CORS | `givenDatadogEnvMissingWhenBackendStartsThenApplicationStillServesHealth`, `shouldAllowDatadogTraceHeadersWhenCorsConfigurationIsBuilt`, `givenDatadogTraceHeadersWhenCorsPreflightRunsThenHeadersAreAllowed`, `shouldInitializeRumWhenDatadogConfigExists`, `shouldSkipRumWhenDatadogConfigMissing`, `givenDatadogRumConfiguredWhenDashboardLoadsThenAuthFlowStillWorks` |
+| Datadog observability | Backend health survives missing Datadog env; CORS allows Datadog RUM trace headers; frontend RUM is optional and keeps auth working; Docker Agent reads `DD_API_KEY` and `DD_SITE` from root `.env`; Java agent injects log/trace fields | Operators, Reviewers | Datadog RUM, Datadog Agent, CORS, Java Agent | `givenDatadogEnvMissingWhenBackendStartsThenApplicationStillServesHealth`, `shouldAllowDatadogTraceHeadersWhenCorsConfigurationIsBuilt`, `givenDatadogTraceHeadersWhenCorsPreflightRunsThenHeadersAreAllowed`, `shouldInitializeRumWhenDatadogConfigExists`, `shouldSkipRumWhenDatadogConfigMissing`, `givenDatadogRumConfiguredWhenDashboardLoadsThenAuthFlowStillWorks`, Docker smoke evidence |
 | Maintainability | Controllers depend on service interfaces; services depend on ports; application layer avoids API/infrastructure imports | Engineers | Package boundaries | `PackageBoundaryTest` |
 | Data integrity and operability | Flyway schema validates, one active assignment is enforced, tests and jar build run locally | Engineers, Reviewers | Flyway, Testcontainers, Gradle | `./gradlew test`, `./gradlew bootJar` |
 | Admin user management | Admin-only staff account creation is implemented through the API and dashboard | Admin | `POST /api/v1/users`, frontend create-account dialog | Backend integration/unit tests and frontend auth tests |
@@ -116,4 +116,16 @@ flowchart TD
 ./gradlew bootJar
 ```
 
-The implementation branch should be `feature/business-level-testing` and target `main`.
+## Datadog Docker Observability Smoke
+
+The observability profile was smoke-tested with the workspace root `.env` populated for Datadog. The smoke avoids printing secrets, validates that `DD_API_KEY` belongs to the configured `DD_SITE`, starts PostgreSQL plus the Datadog Agent, runs the backend Docker image with `dd-java-agent`, sends API traffic with Datadog RUM trace headers, and checks Agent status.
+
+Expected evidence:
+
+- Datadog validation API returns `{"valid":true}` for the configured `DD_SITE`.
+- `docker compose --profile observability up -d postgres datadog-agent` keeps PostgreSQL healthy and starts the Agent with `DD_SITE` from `../.env`.
+- The API container returns `UP` from `/actuator/health` and returns `200` for `/api/v1/leads` with `X-Request-Id` and Datadog trace headers.
+- API JSON logs contain `request_id`, `dd.trace_id`, `dd.span_id`, `dd.service`, `dd.env`, and `dd.version` without duplicate-field appender failures.
+- `docker exec datadog-agent agent status` shows APM running and traces/spans received from `keyloop-lead-management-api`.
+
+The implementation branch should be `feature/datadog-observability` and target `main`.
