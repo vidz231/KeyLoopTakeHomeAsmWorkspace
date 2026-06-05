@@ -9,20 +9,34 @@ import {
 } from '../../src/test/fixtures'
 import type { CurrentUserResponse, LeadDetailResponse, LeadSummaryResponse } from '../../src/features/leads/types'
 
-test('givenAuthenticatedManagerWhenDashboardLoadsThenInboxAndDetailAreRendered', async ({ page }) => {
+test('givenAuthenticatedManagerWhenDashboardLoadsThenInboxRendersWithoutDetailSheet', async ({ page }) => {
   await installApiMocks(page)
   await page.goto('/')
 
   await expect(page.getByRole('heading', { name: 'Lead Inbox' })).toBeVisible()
   await expect(page.getByText('Sam Taylor').first()).toBeVisible()
   await expect(page.getByText('2025 BMW i4').first()).toBeVisible()
-  await expect(page.getByText('Activity Timeline')).toBeVisible()
+  await expect(page.locator('[data-slot="sheet-content"]')).toHaveCount(0)
+  await expect(page.getByText('Activity Timeline')).toHaveCount(0)
 })
 
-test('givenLeadSelectedWhenStatusUpdatedThenTableAndDetailRefresh', async ({ page }) => {
+test('givenLeadViewDetailsClickedWhenDetailLoadsThenRightSheetShowsLeadDetail', async ({ page }) => {
   await installApiMocks(page)
   await page.goto('/')
 
+  await page.getByRole('button', { name: 'View details for Sam Taylor' }).click()
+
+  await expect(page.getByRole('dialog', { name: 'Lead detail' })).toBeVisible()
+  await expect(page.locator('[data-slot="sheet-content"]')).toBeVisible()
+  await expect(page.getByText('Activity Timeline')).toBeVisible()
+})
+
+test('givenLeadDetailSheetOpenWhenStatusUpdatedThenTableAndSheetRefresh', async ({ page }) => {
+  await installApiMocks(page)
+  await page.goto('/')
+
+  await page.getByRole('button', { name: 'View details for Sam Taylor' }).click()
+  await expect(page.getByRole('dialog', { name: 'Lead detail' })).toBeVisible()
   await page.getByLabel('Lead status').click()
   await page.getByRole('option', { name: 'Contacted' }).click()
 
@@ -30,10 +44,12 @@ test('givenLeadSelectedWhenStatusUpdatedThenTableAndDetailRefresh', async ({ pag
   await expect(page.getByText('Contacted').first()).toBeVisible()
 })
 
-test('givenRealtimeStatusEventWhenDashboardIsOpenThenTableAndDetailRefresh', async ({ page }) => {
+test('givenLeadDetailSheetOpenWhenRealtimeStatusEventArrivesThenTableAndSheetRefresh', async ({ page }) => {
   const api = await installApiMocks(page)
   await page.goto('/')
 
+  await page.getByRole('button', { name: 'View details for Sam Taylor' }).click()
+  await expect(page.getByRole('dialog', { name: 'Lead detail' })).toBeVisible()
   await expect(page.getByText('Sam Taylor').first()).toBeVisible()
   api.setLeadStatus('CONTACTED')
   await emitLeadRealtimeEvent(page, {
@@ -49,10 +65,12 @@ test('givenRealtimeStatusEventWhenDashboardIsOpenThenTableAndDetailRefresh', asy
   await expect(page.getByRole('option', { name: 'Contacted' })).toBeVisible()
 })
 
-test('givenActivitySubmittedWhenApiSucceedsThenTimelineAndToastUpdate', async ({ page }) => {
+test('givenLeadDetailSheetOpenWhenActivitySubmittedThenTimelineAndToastUpdate', async ({ page }) => {
   await installApiMocks(page)
   await page.goto('/')
 
+  await page.getByRole('button', { name: 'View details for Sam Taylor' }).click()
+  await expect(page.getByRole('dialog', { name: 'Lead detail' })).toBeVisible()
   await page.getByRole('textbox', { name: 'Summary' }).fill('Called customer from dashboard')
   await page.getByRole('button', { name: 'Log Activity' }).click()
 

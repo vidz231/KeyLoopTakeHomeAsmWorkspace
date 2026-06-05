@@ -15,6 +15,7 @@ import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { fullName, labelize, shortDateTime, vehicleName } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import type {
   CreateLeadActivityRequest,
   LeadActivityType,
@@ -29,6 +30,7 @@ type LeadDetailPanelProps = {
   referenceData?: ReferenceDataResponse
   canAssign: boolean
   isBusy?: boolean
+  className?: string
   onStatusChange: (leadId: string, status: LeadStatus) => void
   onAssign: (leadId: string, assignedToUserId: string) => void
   onLogActivity: (leadId: string, request: CreateLeadActivityRequest) => void
@@ -39,6 +41,7 @@ export function LeadDetailPanel({
   referenceData,
   canAssign,
   isBusy,
+  className,
   onStatusChange,
   onAssign,
   onLogActivity,
@@ -62,7 +65,7 @@ export function LeadDetailPanel({
 
   if (!lead) {
     return (
-      <Card className="rounded-lg">
+      <Card className={cn("rounded-lg", className)}>
         <CardHeader>
           <CardTitle>Lead detail</CardTitle>
         </CardHeader>
@@ -90,7 +93,7 @@ export function LeadDetailPanel({
   }
 
   return (
-    <Card className="rounded-lg">
+    <Card className={cn("rounded-lg", className)}>
       <CardHeader className="flex flex-col gap-3 border-b">
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-col gap-2">
