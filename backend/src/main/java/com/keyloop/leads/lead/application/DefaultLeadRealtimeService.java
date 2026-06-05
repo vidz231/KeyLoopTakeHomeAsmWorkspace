@@ -11,6 +11,7 @@ import com.keyloop.leads.lead.domain.AppUser;
 import com.keyloop.leads.lead.domain.Lead;
 import com.keyloop.leads.lead.domain.LeadAssignment;
 import com.keyloop.leads.lead.domain.LeadStatus;
+import com.keyloop.leads.lead.domain.UserRole;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
@@ -20,6 +21,7 @@ import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
@@ -42,17 +44,21 @@ public class DefaultLeadRealtimeService implements LeadRealtimeService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public LeadEventSubscription subscribe(Authentication authentication, LeadEventSink sink) {
         AppUser user = authenticatedUserService.currentUser(authentication);
         if (!leadAccessPolicy.canReadInbox(user)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
         }
+        UUID userId = user.getId();
+        UUID dealershipId = user.getDealership().getId();
+        UserRole role = user.getRole();
 
         return onlineLeadEventPort.subscribe(new LeadEventSubscriber(
             UUID.randomUUID(),
-            user.getId(),
-            user.getDealership().getId(),
-            user.getRole(),
+            userId,
+            dealershipId,
+            role,
             sink
         ));
     }

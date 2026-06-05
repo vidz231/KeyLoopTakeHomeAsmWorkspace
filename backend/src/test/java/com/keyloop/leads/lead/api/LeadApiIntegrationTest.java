@@ -28,8 +28,10 @@ import com.keyloop.leads.lead.application.port.OnlineLeadEventPort.LeadEventSubs
 import com.keyloop.leads.lead.application.port.OnlineLeadNotificationPort;
 import com.keyloop.leads.lead.domain.UserRole;
 import com.keyloop.leads.testsupport.BaseIntegrationTest;
+import com.zaxxer.hikari.HikariDataSource;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -67,6 +69,7 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     @Autowired LeadNotificationInboxService leadNotificationInboxService;
     @Autowired OnlineLeadEventPort onlineLeadEventPort;
     @Autowired JdbcTemplate jdbcTemplate;
+    @Autowired HikariDataSource dataSource;
 
     @Test
     void givenAssignedLeadWhenSalespersonRequestsInboxThenLeadIsReturned() throws Exception {
@@ -464,6 +467,45 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
             .andReturn();
 
         result.getRequest().getAsyncContext().complete();
+    }
+
+    @Test
+    void givenAuthenticatedUserWhenNotificationStreamRequestedThenTextEventStreamStarts() throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/v1/notifications/stream")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(request().asyncStarted())
+            .andExpect(header().string(HttpHeaders.CONTENT_TYPE, startsWith(MediaType.TEXT_EVENT_STREAM_VALUE)))
+            .andReturn();
+
+        result.getRequest().getAsyncContext().complete();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void givenOpenRealtimeStreamsWhenDashboardSummaryRequestedThenConnectionPoolRemainsAvailable() throws Exception {
+        List<MvcResult> streams = new ArrayList<>();
+
+        try {
+            streams.add(openSseStream("/api/v1/leads/events"));
+            streams.add(openSseStream("/api/v1/notifications/stream"));
+            streams.add(openSseStream("/api/v1/leads/events"));
+            streams.add(openSseStream("/api/v1/notifications/stream"));
+
+            assertThat(dataSource.getHikariPoolMXBean().getActiveConnections())
+                .isLessThan(dataSource.getMaximumPoolSize());
+
+            mockMvc.perform(get("/api/v1/leads/dashboard-summary")
+                    .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalLeads").value(3))
+                .andExpect(jsonPath("$.data.newLeads").value(2))
+                .andExpect(jsonPath("$.data.contactedLeads").value(1))
+                .andExpect(jsonPath("$.data.unassignedLeads").value(1))
+                .andExpect(jsonPath("$.data.followUpsDue", greaterThanOrEqualTo(0)));
+        } finally {
+            streams.forEach(this::completeAsyncRequest);
+        }
     }
 
     @Test
@@ -1014,6 +1056,23 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
             .andExpect(jsonPath("$.requestId").value("invalid-assignment-target-test"));
     }
 
+    private String bearer(String userId) {
+        return "Bearer user:" + userId;
+    }
+
+    private MvcResult openSseStream(String path) throws Exception {
+        return mockMvc.perform(get(path)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(request().asyncStarted())
+            .andExpect(header().string(HttpHeaders.CONTENT_TYPE, startsWith(MediaType.TEXT_EVENT_STREAM_VALUE)))
+            .andReturn();
+    }
+
+    private void completeAsyncRequest(MvcResult result) {
+        result.getRequest().getAsyncContext().complete();
+    }
+
     private String createManagerNotification() throws Exception {
         mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
                 .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
@@ -1049,10 +1108,6 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
         jdbcTemplate.update("delete from notifications where lead_id = ?", id);
         jdbcTemplate.update("delete from lead_activities where lead_id = ? and type = 'STATUS_CHANGE'", id);
         jdbcTemplate.update("update leads set status = ?, updated_at = created_at where id = ?", status, id);
-    }
-
-    private String bearer(String userId) {
-        return "Bearer user:" + userId;
     }
 
     private MockHttpSession loginSession(String email) throws Exception {
