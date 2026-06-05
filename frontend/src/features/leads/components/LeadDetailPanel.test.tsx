@@ -66,6 +66,47 @@ describe('LeadDetailPanel', () => {
     )
   })
 
+  it('shouldShowOnlyCurrentAndValidNextStatusesWhenStatusDropdownOpens', async () => {
+    render(
+      <LeadDetailPanel
+        lead={leadDetail}
+        referenceData={referenceData}
+        canAssign
+        onStatusChange={vi.fn()}
+        onAssign={vi.fn()}
+        onLogActivity={vi.fn()}
+      />,
+    )
+
+    await userEvent.click(screen.getByLabelText('Lead status'))
+
+    expect(await screen.findByRole('option', { name: 'New' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Contacted' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Closed Lost' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Qualified' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Appointment Set' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Closed Won' })).not.toBeInTheDocument()
+  })
+
+  it('shouldShowOnlyCurrentStatusWhenLeadIsClosed', async () => {
+    render(
+      <LeadDetailPanel
+        lead={{ ...leadDetail, status: 'CLOSED_WON' }}
+        referenceData={referenceData}
+        canAssign
+        onStatusChange={vi.fn()}
+        onAssign={vi.fn()}
+        onLogActivity={vi.fn()}
+      />,
+    )
+
+    await userEvent.click(screen.getByLabelText('Lead status'))
+
+    expect(await screen.findByRole('option', { name: 'Closed Won' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Contacted' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Closed Lost' })).not.toBeInTheDocument()
+  })
+
   it('shouldShowValidationErrorWhenStatusReasonIsTooLong', async () => {
     const onStatusChange = vi.fn()
     render(

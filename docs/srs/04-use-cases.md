@@ -87,12 +87,12 @@ flowchart LR
 | Field | Description |
 |---|---|
 | Primary actor | Salesperson, Manager, Admin |
-| Goal | Move a lead through the sales pipeline status values. |
+| Goal | Move a lead through the sales pipeline status values without skipping the approved funnel. |
 | Trigger | Actor calls `PATCH /api/v1/leads/{leadId}/status`. |
-| Preconditions | Caller is authenticated and active; lead exists; caller has status update permission for the lead; requested status is a valid `LeadStatus`. |
-| Main success flow | API validates the status, checks access, updates the lead status, touches `updated_at`, creates a `STATUS_CHANGE` activity with previous/new status and optional reason, publishes realtime lead changes, creates persisted notifications for eligible staff, and returns the updated `LeadDetailResponse`. |
-| Postconditions | Lead status, `updated_at`, activity timeline, and notification state reflect the change. |
-| Failure paths | Invalid status returns `400`; unknown lead returns `404`; salesperson outside assignment or dealership returns `403`. |
+| Preconditions | Caller is authenticated and active; lead exists; caller has status update permission for the lead; requested status is the current status or a valid funnel transition. |
+| Main success flow | API validates the status transition, checks access, updates the lead status, touches `updated_at`, creates a `STATUS_CHANGE` activity with previous/new status and optional reason when the status changes, publishes realtime lead changes, creates persisted notifications for eligible staff, and returns the updated `LeadDetailResponse`. |
+| Postconditions | Lead status, `updated_at`, activity timeline, and notification state reflect the change; same-status requests return current detail without duplicate audit activity. |
+| Failure paths | Invalid status or invalid transition returns `400`; unknown lead returns `404`; salesperson outside assignment or dealership returns `403`. |
 
 ## View Lead Status Notifications
 

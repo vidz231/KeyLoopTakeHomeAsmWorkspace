@@ -31,6 +31,7 @@ import com.keyloop.leads.lead.domain.LeadActivityType;
 import com.keyloop.leads.lead.domain.LeadPriority;
 import com.keyloop.leads.lead.domain.LeadSource;
 import com.keyloop.leads.lead.domain.LeadStatus;
+import com.keyloop.leads.lead.domain.LeadStatusTransitionPolicy;
 import com.keyloop.leads.lead.domain.UserRole;
 import com.keyloop.leads.lead.domain.Vehicle;
 import java.time.Instant;
@@ -63,6 +64,7 @@ class DefaultLeadServiceTest {
     @Mock LeadResponseMapper mapper;
     @Mock LeadStatusNotificationService leadStatusNotificationService;
     @Mock LeadRealtimeService leadRealtimeService;
+    @Mock LeadStatusTransitionPolicy leadStatusTransitionPolicy;
     @InjectMocks DefaultLeadService service;
 
     @Test
@@ -208,6 +210,7 @@ class DefaultLeadServiceTest {
         when(leadAccessPolicy.canUpdateStatus(salesperson, lead)).thenReturn(true);
         when(lead.getId()).thenReturn(leadId);
         when(lead.getStatus()).thenReturn(LeadStatus.NEW, LeadStatus.CONTACTED);
+        when(leadStatusTransitionPolicy.canTransition(LeadStatus.NEW, LeadStatus.CONTACTED)).thenReturn(true);
 
         service.updateStatus(
             authentication(salesperson),
@@ -216,6 +219,7 @@ class DefaultLeadServiceTest {
         );
 
         verify(lead).updateStatus(LeadStatus.CONTACTED);
+        verify(leadStatusTransitionPolicy).canTransition(LeadStatus.NEW, LeadStatus.CONTACTED);
         verify(leadPort).save(lead);
         verify(leadActivityPort).save(activityCaptor.capture());
         LeadActivity activity = activityCaptor.getValue();
@@ -226,6 +230,34 @@ class DefaultLeadServiceTest {
         assertThat(activity.getSummary()).isEqualTo("Status changed from NEW to CONTACTED");
         verify(leadStatusNotificationService).notifyStatusChanged(salesperson, lead, LeadStatus.NEW);
         verify(leadRealtimeService).publishStatusChanged(lead, LeadStatus.NEW, LeadStatus.CONTACTED);
+    }
+
+    @Test
+    void shouldRejectStatusUpdateWhenTransitionPolicyRejects() {
+        UUID leadId = UUID.randomUUID();
+        AppUser salesperson = user(UserRole.SALES);
+        Lead lead = mock(Lead.class);
+        when(authenticatedUserService.currentUser(any())).thenReturn(salesperson);
+        when(leadPort.findById(leadId)).thenReturn(Optional.of(lead));
+        when(leadAccessPolicy.canUpdateStatus(salesperson, lead)).thenReturn(true);
+        when(lead.getStatus()).thenReturn(LeadStatus.NEW);
+        when(leadStatusTransitionPolicy.canTransition(LeadStatus.NEW, LeadStatus.CLOSED_WON)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.updateStatus(
+            authentication(salesperson),
+            leadId,
+            new UpdateLeadStatusCommand(LeadStatus.CLOSED_WON, "Customer bought immediately")
+        ))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("Invalid lead status transition from NEW to CLOSED_WON")
+            .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
+            .isEqualTo(HttpStatus.BAD_REQUEST);
+
+        verify(lead, never()).updateStatus(any());
+        verify(leadPort, never()).save(any());
+        verify(leadActivityPort, never()).save(any());
+        verify(leadStatusNotificationService, never()).notifyStatusChanged(any(), any(), any());
+        verify(leadRealtimeService, never()).publishStatusChanged(any(), any(), any());
     }
 
     @Test
