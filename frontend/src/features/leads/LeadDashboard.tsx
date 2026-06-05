@@ -67,7 +67,7 @@ export function LeadDashboard({
   const effectiveCurrentUser = dashboard.currentUser.data ?? currentUser
   const canAssign =
     effectiveCurrentUser.role === 'MANAGER' || effectiveCurrentUser.role === 'ADMIN'
-  const canUpdateStatus = canAssign
+  const canUpdateStatus = effectiveCurrentUser.role !== 'WEBSITE_INTEGRATION'
   const isAnyMutationPending =
     mutations.updateStatus.isPending ||
     mutations.assign.isPending ||

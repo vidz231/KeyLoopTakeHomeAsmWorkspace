@@ -173,14 +173,16 @@ export function LeadDetailPanel({
             <StatusBadge status={lead.status} />
           </div>
           <div className="flex flex-wrap gap-2">
-            <ChangeLeadStatusDialog
-              key={`${lead.id}-${lead.status}`}
-              lead={lead}
-              statusOptions={allStatusOptions}
-              canUpdateStatus={canUpdateStatus}
-              isBusy={isBusy}
-              onStatusChange={onStatusChange}
-            />
+            {canUpdateStatus && (
+              <ChangeLeadStatusDialog
+                key={`${lead.id}-${lead.status}`}
+                lead={lead}
+                statusOptions={allStatusOptions}
+                canUpdateStatus={canUpdateStatus}
+                isBusy={isBusy}
+                onStatusChange={onStatusChange}
+              />
+            )}
             <LogActivityDialog
               lead={lead}
               activityOptions={activityOptions}

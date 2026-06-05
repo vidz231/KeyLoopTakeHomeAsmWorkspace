@@ -64,6 +64,22 @@ test('givenLeadSelectedWhenStatusUpdatedThroughActionDialogThenTableAndDetailRef
   await expect(page.getByText('Customer confirmed email follow-up.')).toBeVisible()
 })
 
+test('givenUserCannotUpdateStatusWhenLeadDetailLoadsThenStatusEditorIsHidden', async ({ page }) => {
+  await installApiMocks(page, { loginUser: websiteIntegrationUser })
+  await page.goto('/')
+
+  await page.getByRole('button', { name: 'View details for Sam Taylor' }).click()
+
+  const detailSheet = page.getByRole('dialog', { name: 'Lead detail' })
+  await expect(detailSheet).toBeVisible()
+  await expect(detailSheet.getByText('Current status')).toBeVisible()
+  await expect(detailSheet.getByText('New')).toHaveCount(2)
+  await expect(detailSheet.getByRole('button', { name: 'Change Status' })).toHaveCount(0)
+  await expect(detailSheet.getByRole('button', { name: 'Update' })).toHaveCount(0)
+  await expect(detailSheet.getByLabel('Lead status')).toHaveCount(0)
+  await expect(detailSheet.getByText('Assign To')).toBeVisible()
+})
+
 test('givenActivityTimelineHasManyItemsWhenDashboardLoadsThenTimelineScrollsInsideFixedHeight', async ({ page }) => {
   await installApiMocks(page, { lead: leadWithManyActivities() })
   await page.goto('/')
@@ -335,6 +351,14 @@ const andyAdmin: CurrentUserResponse = {
   displayName: 'Andy Admin',
   email: 'andy.admin@example.com',
   role: 'ADMIN',
+}
+
+const websiteIntegrationUser: CurrentUserResponse = {
+  ...miaManager,
+  id: '20000000-0000-0000-0000-000000000006',
+  displayName: 'Website Integration',
+  email: 'website@example.com',
+  role: 'WEBSITE_INTEGRATION',
 }
 
 type ApiMocks = {
