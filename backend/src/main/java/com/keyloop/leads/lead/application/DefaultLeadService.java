@@ -51,6 +51,7 @@ public class DefaultLeadService implements LeadService {
     private final CampaignPort campaignPort;
     private final LeadActivityPort leadActivityPort;
     private final LeadResponseMapper mapper;
+    private final LeadRealtimeService leadRealtimeService;
 
     public DefaultLeadService(
         AuthenticatedUserService authenticatedUserService,
@@ -61,7 +62,8 @@ public class DefaultLeadService implements LeadService {
         LeadSourcePort leadSourcePort,
         CampaignPort campaignPort,
         LeadActivityPort leadActivityPort,
-        LeadResponseMapper mapper
+        LeadResponseMapper mapper,
+        LeadRealtimeService leadRealtimeService
     ) {
         this.authenticatedUserService = authenticatedUserService;
         this.leadAccessPolicy = leadAccessPolicy;
@@ -72,6 +74,7 @@ public class DefaultLeadService implements LeadService {
         this.campaignPort = campaignPort;
         this.leadActivityPort = leadActivityPort;
         this.mapper = mapper;
+        this.leadRealtimeService = leadRealtimeService;
     }
 
     @Override
@@ -162,6 +165,7 @@ public class DefaultLeadService implements LeadService {
             lead.getSource().getCode(),
             CidLogContext.currentRequestId()
         );
+        leadRealtimeService.publishLeadCreated(lead);
         return mapper.detail(lead, leadActivityPort.findTimelineByLeadId(lead.getId()));
     }
 
@@ -171,6 +175,7 @@ public class DefaultLeadService implements LeadService {
         AppUser user = authenticatedUserService.currentUser(authentication);
         Lead lead = lead(leadId);
         require(leadAccessPolicy.canUpdateStatus(user, lead));
+        LeadStatus previousStatus = lead.getStatus();
         lead.updateStatus(command.status());
         leadPort.save(lead);
 
@@ -180,6 +185,7 @@ public class DefaultLeadService implements LeadService {
             lead.getStatus(),
             CidLogContext.currentRequestId()
         );
+        leadRealtimeService.publishStatusChanged(lead, previousStatus, command.status());
         return mapper.detail(lead, leadActivityPort.findTimelineByLeadId(leadId));
     }
 

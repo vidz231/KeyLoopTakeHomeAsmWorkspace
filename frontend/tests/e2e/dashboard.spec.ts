@@ -30,6 +30,25 @@ test('givenLeadSelectedWhenStatusUpdatedThenTableAndDetailRefresh', async ({ pag
   await expect(page.getByText('Contacted').first()).toBeVisible()
 })
 
+test('givenRealtimeStatusEventWhenDashboardIsOpenThenTableAndDetailRefresh', async ({ page }) => {
+  const api = await installApiMocks(page)
+  await page.goto('/')
+
+  await expect(page.getByText('Sam Taylor').first()).toBeVisible()
+  api.setLeadStatus('CONTACTED')
+  await emitLeadRealtimeEvent(page, {
+    eventId: '95000000-0000-0000-0000-000000000001',
+    leadId: leadDetail.id,
+    changeType: 'STATUS_CHANGED',
+    changedAt: '2026-05-29T09:00:00Z',
+    status: 'CONTACTED',
+  })
+
+  await expect(page.getByText('Contacted').first()).toBeVisible()
+  await page.getByLabel('Lead status').click()
+  await expect(page.getByRole('option', { name: 'Contacted' })).toBeVisible()
+})
+
 test('givenActivitySubmittedWhenApiSucceedsThenTimelineAndToastUpdate', async ({ page }) => {
   await installApiMocks(page)
   await page.goto('/')
@@ -94,6 +113,7 @@ async function installApiMocks(
   page: Page,
   options: { startUnauthenticated?: boolean; loginUser?: CurrentUserResponse } = {},
 ) {
+  await installRealtimeEventSource(page)
   let currentLead: LeadDetailResponse = leadDetail
   let currentLeads: LeadSummaryResponse[] = [leadDetail]
   let currentUser = options.loginUser ?? miaManager
@@ -220,4 +240,63 @@ async function installApiMocks(
   await page.route('**/api/v1/leads/70000000-0000-0000-0000-000000000001', async (route) => {
     await route.fulfill({ json: envelope(currentLead) })
   })
+
+  return {
+    setLeadStatus(status: LeadDetailResponse['status']) {
+      currentLead = { ...currentLead, status }
+      currentLeads = currentLeads.map((lead) =>
+        lead.id === currentLead.id ? { ...lead, status } : lead,
+      )
+    },
+  }
+}
+
+async function installRealtimeEventSource(page: Page) {
+  await page.addInitScript(() => {
+    type KeyloopWindow = Window & typeof globalThis & {
+      __keyloopEventSources?: EventTarget[]
+    }
+
+    class MockEventSource extends EventTarget {
+      readonly url: string
+      readonly withCredentials: boolean
+      onopen: ((event: Event) => void) | null = null
+
+      constructor(url: string, options?: EventSourceInit) {
+        super()
+        this.url = url
+        this.withCredentials = Boolean(options?.withCredentials)
+        const keyloopWindow = window as KeyloopWindow
+        keyloopWindow.__keyloopEventSources = keyloopWindow.__keyloopEventSources ?? []
+        keyloopWindow.__keyloopEventSources.push(this)
+        setTimeout(() => this.onopen?.(new Event('open')), 0)
+      }
+
+      close() {
+        return undefined
+      }
+    }
+
+    Object.defineProperty(window, 'EventSource', {
+      configurable: true,
+      value: MockEventSource,
+    })
+  })
+}
+
+async function emitLeadRealtimeEvent(page: Page, event: {
+  eventId: string
+  leadId: string
+  changeType: 'STATUS_CHANGED'
+  changedAt: string
+  status: LeadDetailResponse['status']
+}) {
+  await page.evaluate((leadEvent) => {
+    const keyloopWindow = window as Window & typeof globalThis & {
+      __keyloopEventSources?: EventTarget[]
+    }
+    keyloopWindow.__keyloopEventSources?.forEach((source) => {
+      source.dispatchEvent(new MessageEvent('lead-changed', { data: JSON.stringify(leadEvent) }))
+    })
+  }, event)
 }

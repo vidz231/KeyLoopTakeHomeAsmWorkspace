@@ -19,10 +19,16 @@ import com.keyloop.leads.lead.application.contract.LeadContracts.UpdateLeadStatu
 import com.keyloop.leads.lead.application.contract.LeadContracts.VehicleCommand;
 import com.keyloop.leads.lead.application.LeadActivityService;
 import com.keyloop.leads.lead.application.LeadAssignmentService;
+import com.keyloop.leads.lead.application.LeadRealtimeService;
 import com.keyloop.leads.lead.application.LeadService;
+import com.keyloop.leads.lead.application.port.OnlineLeadEventPort.LeadEventSubscription;
 import com.keyloop.leads.lead.domain.LeadStatus;
 import jakarta.validation.Valid;
+import java.io.IOException;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -32,6 +38,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @RestController
 @RequestMapping("/api/v1/leads")
@@ -40,15 +47,18 @@ public class LeadController {
     private final LeadService leadService;
     private final LeadActivityService leadActivityService;
     private final LeadAssignmentService leadAssignmentService;
+    private final LeadRealtimeService leadRealtimeService;
 
     public LeadController(
         LeadService leadService,
         LeadActivityService leadActivityService,
-        LeadAssignmentService leadAssignmentService
+        LeadAssignmentService leadAssignmentService,
+        LeadRealtimeService leadRealtimeService
     ) {
         this.leadService = leadService;
         this.leadActivityService = leadActivityService;
         this.leadAssignmentService = leadAssignmentService;
+        this.leadRealtimeService = leadRealtimeService;
     }
 
     @GetMapping
@@ -77,6 +87,38 @@ public class LeadController {
     @GetMapping("/dashboard-summary")
     public ApiEnvelope<DashboardSummaryResponse> dashboardSummary(Authentication authentication) {
         return ApiEnvelope.ok(leadService.dashboardSummary(authentication));
+    }
+
+    @GetMapping(value = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter events(Authentication authentication) {
+        SseEmitter emitter = new SseEmitter(0L);
+        AtomicReference<LeadEventSubscription> subscriptionRef = new AtomicReference<>();
+        Runnable cleanup = () -> {
+            LeadEventSubscription subscription = subscriptionRef.getAndSet(null);
+            if (subscription != null) {
+                subscription.close();
+            }
+        };
+
+        LeadEventSubscription subscription = leadRealtimeService.subscribe(authentication, event ->
+            emitter.send(SseEmitter.event()
+                .id(event.eventId().toString())
+                .name("lead-changed")
+                .data(event))
+        );
+        subscriptionRef.set(subscription);
+
+        emitter.onCompletion(cleanup);
+        emitter.onTimeout(cleanup);
+        emitter.onError(error -> cleanup.run());
+
+        try {
+            emitter.send(SseEmitter.event().name("connected").data(Map.of("status", "connected")));
+        } catch (IOException exception) {
+            cleanup.run();
+            emitter.completeWithError(exception);
+        }
+        return emitter;
     }
 
     @PostMapping

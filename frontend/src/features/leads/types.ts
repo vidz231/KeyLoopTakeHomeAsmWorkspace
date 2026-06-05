@@ -8,6 +8,20 @@ export type LeadStatus =
   | 'CLOSED_WON'
   | 'CLOSED_LOST'
 
+export type LeadChangeType =
+  | 'CREATED'
+  | 'STATUS_CHANGED'
+  | 'ASSIGNMENT_CHANGED'
+  | 'ACTIVITY_LOGGED'
+
+export type LeadChangedEvent = {
+  eventId: string
+  leadId: string
+  changeType: LeadChangeType
+  changedAt: string
+  status?: LeadStatus | null
+}
+
 export type LeadPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'
 
 export type LeadActivityType = 'CALL' | 'EMAIL' | 'SMS' | 'NOTE' | 'MEETING'
