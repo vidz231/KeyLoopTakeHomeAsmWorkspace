@@ -39,11 +39,6 @@ logging:
   structured:
     format:
       console: logstash
-    json:
-      add:
-        "dd.service": ${DD_SERVICE:keyloop-lead-management-api}
-        "dd.env": ${DD_ENV:local}
-        "dd.version": ${DD_VERSION:0.0.1-snapshot}
   level:
     root: INFO
     org.springframework: INFO
