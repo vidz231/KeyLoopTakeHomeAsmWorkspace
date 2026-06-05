@@ -2,6 +2,13 @@ import { useMemo, useState } from 'react'
 import { AlertCircleIcon, RefreshCcwIcon } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { CurrentUserResponse, LeadDetailResponse, LeadFilters, LeadStatus } from '@/features/leads/types'
 import { CreateLeadDialog } from './components/CreateLeadDialog'
@@ -10,6 +17,7 @@ import { LeadFiltersBar } from './components/LeadFiltersBar'
 import { LeadTable } from './components/LeadTable'
 import { SummaryCards } from './components/SummaryCards'
 import { useLeadDashboard, useLeadDetail, useLeadMutations } from './hooks/useLeadDashboard'
+import { useLeadRealtime } from './hooks/useLeadRealtime'
 
 type LeadDashboardProps = {
   currentUser: CurrentUserResponse
@@ -19,18 +27,21 @@ type LeadDashboardProps = {
 
 export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDashboardProps) {
   const [selectedLeadId, setSelectedLeadId] = useState<string>()
+  const [detailLeadId, setDetailLeadId] = useState<string>()
+  const [isDetailSheetOpen, setIsDetailSheetOpen] = useState(false)
   const dashboard = useLeadDashboard(filters)
   const mutations = useLeadMutations()
 
   const leads = dashboard.leads.data
-  const effectiveSelectedLeadId = useMemo(
+  const visibleSelectedLeadId = useMemo(
     () =>
       leads?.items.some((lead) => lead.id === selectedLeadId)
         ? selectedLeadId
-        : leads?.items[0]?.id,
+        : undefined,
     [leads?.items, selectedLeadId],
   )
-  const detail = useLeadDetail(effectiveSelectedLeadId)
+  const detail = useLeadDetail(detailLeadId)
+  useLeadRealtime(detailLeadId ?? visibleSelectedLeadId)
 
   const effectiveCurrentUser = dashboard.currentUser.data ?? currentUser
   const canAssign =
@@ -40,6 +51,11 @@ export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDas
     mutations.assign.isPending ||
     mutations.activity.isPending ||
     mutations.create.isPending
+  const openLeadDetail = (leadId: string) => {
+    setSelectedLeadId(leadId)
+    setDetailLeadId(leadId)
+    setIsDetailSheetOpen(true)
+  }
 
   if (dashboard.leads.isError || dashboard.referenceData.isError || dashboard.summary.isError) {
     return (
@@ -68,7 +84,9 @@ export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDas
             onClick={() => {
               dashboard.leads.refetch()
               dashboard.summary.refetch()
-              detail.refetch()
+              if (detailLeadId) {
+                detail.refetch()
+              }
             }}
           >
             <RefreshCcwIcon data-icon="inline-start" />
@@ -84,48 +102,76 @@ export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDas
 
       <SummaryCards summary={dashboard.summary.data} isLoading={dashboard.summary.isLoading} />
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_430px]">
-        <section className="flex min-w-0 flex-col gap-0">
-          <div className="overflow-hidden rounded-lg border bg-card">
-            <LeadFiltersBar
-              filters={filters}
-              referenceData={dashboard.referenceData.data}
-              onChange={onFiltersChange}
-            />
-            {dashboard.leads.isLoading ? (
-              <div className="flex flex-col gap-3 p-4">
-                <Skeleton className="h-12 w-full" />
-                <Skeleton className="h-12 w-full" />
-                <Skeleton className="h-12 w-full" />
-              </div>
-            ) : (
-              <LeadTable
-                leads={leads}
-                selectedLeadId={effectiveSelectedLeadId}
-                onSelectLead={setSelectedLeadId}
-                filters={filters}
-                onPageChange={(page) => onFiltersChange((current) => ({ ...current, page }))}
-              />
-            )}
-          </div>
-        </section>
-
-        <aside className="min-w-0">
-          <LeadDetailPanel
-            lead={detail.data as LeadDetailResponse | undefined}
+      <section className="flex min-w-0 flex-col gap-0">
+        <div className="overflow-hidden rounded-lg border bg-card">
+          <LeadFiltersBar
+            filters={filters}
             referenceData={dashboard.referenceData.data}
-            canAssign={canAssign}
-            isBusy={isAnyMutationPending}
-            onStatusChange={(leadId, status: LeadStatus) =>
-              mutations.updateStatus.mutate({ leadId, status })
-            }
-            onAssign={(leadId, assignedToUserId) =>
-              mutations.assign.mutate({ leadId, assignedToUserId })
-            }
-            onLogActivity={(leadId, request) => mutations.activity.mutate({ leadId, request })}
+            onChange={onFiltersChange}
           />
-        </aside>
-      </div>
+          {dashboard.leads.isLoading ? (
+            <div className="flex flex-col gap-3 p-4">
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          ) : (
+            <LeadTable
+              leads={leads}
+              selectedLeadId={visibleSelectedLeadId}
+              onSelectLead={setSelectedLeadId}
+              onViewLead={openLeadDetail}
+              filters={filters}
+              onPageChange={(page) => onFiltersChange((current) => ({ ...current, page }))}
+            />
+          )}
+        </div>
+      </section>
+
+      <Sheet open={isDetailSheetOpen} onOpenChange={setIsDetailSheetOpen}>
+        <SheetContent className="p-0">
+          <SheetHeader className="sr-only">
+            <SheetTitle>Lead detail</SheetTitle>
+            <SheetDescription>
+              Inspect and update customer, vehicle, assignment, status, and activity details.
+            </SheetDescription>
+          </SheetHeader>
+          {detail.isError ? (
+            <Alert variant="destructive" className="m-4">
+              <AlertCircleIcon />
+              <AlertTitle>Lead detail failed to load</AlertTitle>
+              <AlertDescription>
+                Refresh the dashboard and try opening the lead again.
+              </AlertDescription>
+            </Alert>
+          ) : detail.isLoading || (detail.isFetching && !detail.data) ? (
+            <div
+              aria-label="Loading lead detail"
+              className="flex flex-col gap-3 p-4 pt-12"
+              role="status"
+            >
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-32 w-full" />
+            </div>
+          ) : (
+            <LeadDetailPanel
+              lead={detail.data as LeadDetailResponse | undefined}
+              referenceData={dashboard.referenceData.data}
+              canAssign={canAssign}
+              isBusy={isAnyMutationPending}
+              className="overflow-visible rounded-none py-0 ring-0 [&_[data-slot=card-header]]:pr-12"
+              onStatusChange={(leadId, status: LeadStatus) =>
+                mutations.updateStatus.mutate({ leadId, status })
+              }
+              onAssign={(leadId, assignedToUserId) =>
+                mutations.assign.mutate({ leadId, assignedToUserId })
+              }
+              onLogActivity={(leadId, request) => mutations.activity.mutate({ leadId, request })}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   )
 }

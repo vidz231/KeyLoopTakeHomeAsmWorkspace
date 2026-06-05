@@ -31,6 +31,7 @@ public class DefaultLeadAssignmentService implements LeadAssignmentService {
     private final AppUserPort appUserPort;
     private final LeadAssignmentPort leadAssignmentPort;
     private final LeadResponseMapper mapper;
+    private final LeadRealtimeService leadRealtimeService;
 
     public DefaultLeadAssignmentService(
         AuthenticatedUserService authenticatedUserService,
@@ -38,7 +39,8 @@ public class DefaultLeadAssignmentService implements LeadAssignmentService {
         LeadPort leadPort,
         AppUserPort appUserPort,
         LeadAssignmentPort leadAssignmentPort,
-        LeadResponseMapper mapper
+        LeadResponseMapper mapper,
+        LeadRealtimeService leadRealtimeService
     ) {
         this.authenticatedUserService = authenticatedUserService;
         this.leadAccessPolicy = leadAccessPolicy;
@@ -46,6 +48,7 @@ public class DefaultLeadAssignmentService implements LeadAssignmentService {
         this.appUserPort = appUserPort;
         this.leadAssignmentPort = leadAssignmentPort;
         this.mapper = mapper;
+        this.leadRealtimeService = leadRealtimeService;
     }
 
     @Override
@@ -66,15 +69,19 @@ public class DefaultLeadAssignmentService implements LeadAssignmentService {
         }
 
         Instant now = Instant.now();
-        leadAssignmentPort.findActiveByLeadIdForUpdate(leadId).ifPresent(active -> {
-            if (!active.getAssignedTo().getId().equals(assignee.getId())) {
-                active.end(now);
-                leadAssignmentPort.save(active);
+        LeadAssignment currentAssignment = leadAssignmentPort.findActiveByLeadIdForUpdate(leadId).orElse(null);
+        UUID previousAssigneeId = currentAssignment == null ? null : currentAssignment.getAssignedTo().getId();
+        LeadAssignment activeAssignment;
+        if (currentAssignment != null && currentAssignment.getAssignedTo().getId().equals(assignee.getId())) {
+            activeAssignment = currentAssignment;
+        } else {
+            if (currentAssignment != null) {
+                currentAssignment.end(now);
+                leadAssignmentPort.save(currentAssignment);
+                leadAssignmentPort.flush();
             }
-        });
-
-        LeadAssignment activeAssignment = leadAssignmentPort.findActiveByLeadIdForUpdate(leadId)
-            .orElseGet(() -> leadAssignmentPort.save(new LeadAssignment(lead, assignee, actor, now)));
+            activeAssignment = leadAssignmentPort.save(new LeadAssignment(lead, assignee, actor, now));
+        }
         boolean assignmentAlreadyAttached = lead.getAssignments().stream()
             .anyMatch(assignment -> assignment.getId().equals(activeAssignment.getId()));
         if (!assignmentAlreadyAttached) {
@@ -90,6 +97,9 @@ public class DefaultLeadAssignmentService implements LeadAssignmentService {
             actor.getRole(),
             CidLogContext.currentRequestId()
         );
+        if (!activeAssignment.getAssignedTo().getId().equals(previousAssigneeId)) {
+            leadRealtimeService.publishAssignmentChanged(lead, previousAssigneeId, activeAssignment.getAssignedTo().getId());
+        }
         return mapper.assignment(activeAssignment);
     }
 }

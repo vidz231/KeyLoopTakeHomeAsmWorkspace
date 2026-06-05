@@ -9,20 +9,34 @@ import {
 } from '../../src/test/fixtures'
 import type { CurrentUserResponse, LeadDetailResponse, LeadSummaryResponse } from '../../src/features/leads/types'
 
-test('givenAuthenticatedManagerWhenDashboardLoadsThenInboxAndDetailAreRendered', async ({ page }) => {
+test('givenAuthenticatedManagerWhenDashboardLoadsThenInboxRendersWithoutDetailSheet', async ({ page }) => {
   await installApiMocks(page)
   await page.goto('/')
 
   await expect(page.getByRole('heading', { name: 'Lead Inbox' })).toBeVisible()
   await expect(page.getByText('Sam Taylor').first()).toBeVisible()
   await expect(page.getByText('2025 BMW i4').first()).toBeVisible()
-  await expect(page.getByText('Activity Timeline')).toBeVisible()
+  await expect(page.locator('[data-slot="sheet-content"]')).toHaveCount(0)
+  await expect(page.getByText('Activity Timeline')).toHaveCount(0)
 })
 
-test('givenLeadSelectedWhenStatusUpdatedThenTableAndDetailRefresh', async ({ page }) => {
+test('givenLeadViewDetailsClickedWhenDetailLoadsThenRightSheetShowsLeadDetail', async ({ page }) => {
   await installApiMocks(page)
   await page.goto('/')
 
+  await page.getByRole('button', { name: 'View details for Sam Taylor' }).click()
+
+  await expect(page.getByRole('dialog', { name: 'Lead detail' })).toBeVisible()
+  await expect(page.locator('[data-slot="sheet-content"]')).toBeVisible()
+  await expect(page.getByText('Activity Timeline')).toBeVisible()
+})
+
+test('givenLeadDetailSheetOpenWhenStatusUpdatedThenTableAndSheetRefresh', async ({ page }) => {
+  await installApiMocks(page)
+  await page.goto('/')
+
+  await page.getByRole('button', { name: 'View details for Sam Taylor' }).click()
+  await expect(page.getByRole('dialog', { name: 'Lead detail' })).toBeVisible()
   await page.getByLabel('Lead status').click()
   await page.getByRole('option', { name: 'Contacted' }).click()
 
@@ -30,10 +44,33 @@ test('givenLeadSelectedWhenStatusUpdatedThenTableAndDetailRefresh', async ({ pag
   await expect(page.getByText('Contacted').first()).toBeVisible()
 })
 
-test('givenActivitySubmittedWhenApiSucceedsThenTimelineAndToastUpdate', async ({ page }) => {
+test('givenLeadDetailSheetOpenWhenRealtimeStatusEventArrivesThenTableAndSheetRefresh', async ({ page }) => {
+  const api = await installApiMocks(page)
+  await page.goto('/')
+
+  await page.getByRole('button', { name: 'View details for Sam Taylor' }).click()
+  await expect(page.getByRole('dialog', { name: 'Lead detail' })).toBeVisible()
+  await expect(page.getByText('Sam Taylor').first()).toBeVisible()
+  api.setLeadStatus('CONTACTED')
+  await emitLeadRealtimeEvent(page, {
+    eventId: '95000000-0000-0000-0000-000000000001',
+    leadId: leadDetail.id,
+    changeType: 'STATUS_CHANGED',
+    changedAt: '2026-05-29T09:00:00Z',
+    status: 'CONTACTED',
+  })
+
+  await expect(page.getByText('Contacted').first()).toBeVisible()
+  await page.getByLabel('Lead status').click()
+  await expect(page.getByRole('option', { name: 'Contacted' })).toBeVisible()
+})
+
+test('givenLeadDetailSheetOpenWhenActivitySubmittedThenTimelineAndToastUpdate', async ({ page }) => {
   await installApiMocks(page)
   await page.goto('/')
 
+  await page.getByRole('button', { name: 'View details for Sam Taylor' }).click()
+  await expect(page.getByRole('dialog', { name: 'Lead detail' })).toBeVisible()
   await page.getByRole('textbox', { name: 'Summary' }).fill('Called customer from dashboard')
   await page.getByRole('button', { name: 'Log Activity' }).click()
 
@@ -131,12 +168,14 @@ const andyAdmin: CurrentUserResponse = {
 
 type ApiMocks = {
   leadRequests: URL[]
+  setLeadStatus: (status: LeadDetailResponse['status']) => void
 }
 
 async function installApiMocks(
   page: Page,
   options: { startUnauthenticated?: boolean; loginUser?: CurrentUserResponse } = {},
 ): Promise<ApiMocks> {
+  await installRealtimeEventSource(page)
   let currentLead: LeadDetailResponse = leadDetail
   let currentLeads: LeadSummaryResponse[] = [leadDetail, jordanLead]
   let currentUser = options.loginUser ?? miaManager
@@ -281,7 +320,15 @@ async function installApiMocks(
     await route.fulfill({ json: envelope({ ...leadDetail, ...jordanLead }) })
   })
 
-  return { leadRequests }
+  return {
+    leadRequests,
+    setLeadStatus(status: LeadDetailResponse['status']) {
+      currentLead = { ...currentLead, status }
+      currentLeads = currentLeads.map((lead) =>
+        lead.id === currentLead.id ? { ...lead, status } : lead,
+      )
+    },
+  }
 }
 
 function latestLeadSearch(api: ApiMocks) {
@@ -324,4 +371,54 @@ const jordanLead: LeadSummaryResponse = {
     modelYear: 2024,
     registrationNumber: 'KL24 JOR',
   },
+}
+
+async function installRealtimeEventSource(page: Page) {
+  await page.addInitScript(() => {
+    type KeyloopWindow = Window & typeof globalThis & {
+      __keyloopEventSources?: EventTarget[]
+    }
+
+    class MockEventSource extends EventTarget {
+      readonly url: string
+      readonly withCredentials: boolean
+      onopen: ((event: Event) => void) | null = null
+
+      constructor(url: string, options?: EventSourceInit) {
+        super()
+        this.url = url
+        this.withCredentials = Boolean(options?.withCredentials)
+        const keyloopWindow = window as KeyloopWindow
+        keyloopWindow.__keyloopEventSources = keyloopWindow.__keyloopEventSources ?? []
+        keyloopWindow.__keyloopEventSources.push(this)
+        setTimeout(() => this.onopen?.(new Event('open')), 0)
+      }
+
+      close() {
+        return undefined
+      }
+    }
+
+    Object.defineProperty(window, 'EventSource', {
+      configurable: true,
+      value: MockEventSource,
+    })
+  })
+}
+
+async function emitLeadRealtimeEvent(page: Page, event: {
+  eventId: string
+  leadId: string
+  changeType: 'STATUS_CHANGED'
+  changedAt: string
+  status: LeadDetailResponse['status']
+}) {
+  await page.evaluate((leadEvent) => {
+    const keyloopWindow = window as Window & typeof globalThis & {
+      __keyloopEventSources?: EventTarget[]
+    }
+    keyloopWindow.__keyloopEventSources?.forEach((source) => {
+      source.dispatchEvent(new MessageEvent('lead-changed', { data: JSON.stringify(leadEvent) }))
+    })
+  }, event)
 }
