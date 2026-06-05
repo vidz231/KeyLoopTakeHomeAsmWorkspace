@@ -263,6 +263,71 @@ class DefaultLeadServiceTest {
     }
 
     @Test
+    void shouldPersistStatusActivityWhenStatusIsUpdated() {
+        UUID leadId = UUID.randomUUID();
+        AppUser manager = user(UserRole.MANAGER);
+        Lead lead = mock(Lead.class);
+        ArgumentCaptor<LeadActivity> activityCaptor = ArgumentCaptor.forClass(LeadActivity.class);
+        when(authenticatedUserService.currentUser(any())).thenReturn(manager);
+        when(leadPort.findById(leadId)).thenReturn(Optional.of(lead));
+        when(leadAccessPolicy.canUpdateStatus(manager, lead)).thenReturn(true);
+        when(lead.getId()).thenReturn(leadId);
+        when(lead.getStatus()).thenReturn(LeadStatus.QUALIFIED, LeadStatus.APPOINTMENT_SET);
+
+        service.updateStatus(
+            authentication(manager),
+            leadId,
+            new UpdateLeadStatusCommand(LeadStatus.APPOINTMENT_SET, null)
+        );
+
+        verify(leadActivityPort).save(activityCaptor.capture());
+        assertThat(activityCaptor.getValue().getType()).isEqualTo(LeadActivityType.STATUS_CHANGE);
+        assertThat(activityCaptor.getValue().getSummary()).isEqualTo("Status changed from QUALIFIED to APPOINTMENT_SET");
+    }
+
+    @Test
+    void shouldNotPersistStatusActivityWhenStatusUpdateIsForbidden() {
+        UUID leadId = UUID.randomUUID();
+        AppUser salesperson = user(UserRole.SALES);
+        Lead lead = mock(Lead.class);
+        when(authenticatedUserService.currentUser(any())).thenReturn(salesperson);
+        when(leadPort.findById(leadId)).thenReturn(Optional.of(lead));
+        when(leadAccessPolicy.canUpdateStatus(salesperson, lead)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.updateStatus(
+            authentication(salesperson),
+            leadId,
+            new UpdateLeadStatusCommand(LeadStatus.CONTACTED, null)
+        ))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(exception -> ((ResponseStatusException) exception).getStatusCode())
+            .isEqualTo(HttpStatus.FORBIDDEN);
+
+        verify(lead, never()).updateStatus(any());
+        verify(leadActivityPort, never()).save(any(LeadActivity.class));
+    }
+
+    @Test
+    void shouldIncludePreviousAndNewStatusWhenStatusActivityIsCreated() {
+        Lead lead = mock(Lead.class);
+        AppUser manager = user(UserRole.MANAGER);
+        LeadActivity activity = LeadActivity.statusChange(
+            lead,
+            manager,
+            LeadStatus.CONTACTED,
+            LeadStatus.CLOSED_LOST,
+            null,
+            Instant.parse("2026-06-05T10:00:00Z")
+        );
+
+        assertThat(activity.getType()).isEqualTo(LeadActivityType.STATUS_CHANGE);
+        assertThat(activity.getPreviousStatus()).isEqualTo(LeadStatus.CONTACTED);
+        assertThat(activity.getNewStatus()).isEqualTo(LeadStatus.CLOSED_LOST);
+        assertThat(activity.getSummary()).isEqualTo("Status changed from CONTACTED to CLOSED_LOST");
+        assertThat(activity.getNotes()).isNull();
+    }
+
+    @Test
     void shouldAllowStatusUpdateWhenManagerOrAdminRequestsManualStatusChange() {
         UUID leadId = UUID.randomUUID();
         AppUser manager = user(UserRole.MANAGER);
