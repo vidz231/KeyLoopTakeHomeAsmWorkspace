@@ -53,13 +53,14 @@ Acceptance criteria:
 
 ## FR-006 Lead Status Update
 
-The system shall allow authorized users to update lead status at `PATCH /api/v1/leads/{leadId}/status`.
+The system shall allow authorized users to update lead status at `PATCH /api/v1/leads/{leadId}/status` when the requested transition follows the sales funnel.
 
 Acceptance criteria:
 
-- Given a user can update the lead, when a valid status is submitted, then the lead status changes, `updated_at` is touched, and a `STATUS_CHANGE` activity is appended.
+- Given a user can update a `NEW` lead, when `CONTACTED` is submitted, then the lead status changes, `updated_at` is touched, and a `STATUS_CHANGE` activity is appended.
+- Given a user can update an active lead, when `CLOSED_LOST` is submitted, then the lead is closed lost and a `STATUS_CHANGE` activity is appended.
 - Given the submitted status is the current status, when the update runs, then no duplicate status-change activity is created.
-- Given the submitted status is invalid or missing, when validation runs, then the API returns `400`.
+- Given the submitted status skips the funnel, moves backwards, reopens a closed lead, is invalid, or is missing, when validation runs, then the API returns `400`.
 - Given the user is not authorized for the lead, when authorization runs, then the API returns `403`.
 
 ## FR-007 Email And Password Login

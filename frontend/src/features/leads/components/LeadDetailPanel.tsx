@@ -23,6 +23,7 @@ import type {
   LeadStatus,
   ReferenceDataResponse,
 } from '@/features/leads/types'
+import { statusOptionsForLead } from '@/features/leads/status-transitions'
 import { PriorityBadge, StatusBadge } from './StatusBadge'
 
 type LeadDetailPanelProps = {
@@ -60,7 +61,7 @@ export function LeadDetailPanel({
   const [summaryError, setSummaryError] = useState<string>()
   const [statusDraft, setStatusDraft] = useState<StatusDraft>()
 
-  const statusOptions = referenceData?.statuses ?? []
+  const allStatusOptions = referenceData?.statuses ?? []
   const activityOptions = useMemo(
     () => (referenceData?.activityTypes ?? []).filter((activity) => activity.value !== 'STATUS_CHANGE'),
     [referenceData?.activityTypes],
@@ -96,6 +97,7 @@ export function LeadDetailPanel({
   const selectedStatus = activeStatusDraft?.selectedStatus ?? lead.status
   const statusReason = activeStatusDraft?.reason ?? ''
   const statusReasonError = activeStatusDraft?.error
+  const statusOptions = statusOptionsForLead(lead.status, allStatusOptions)
 
   const updateStatusDraft = (changes: Partial<Omit<StatusDraft, 'leadId' | 'baseStatus'>>) => {
     setStatusDraft({

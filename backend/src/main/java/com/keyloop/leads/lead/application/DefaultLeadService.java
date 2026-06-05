@@ -21,6 +21,7 @@ import com.keyloop.leads.lead.domain.LeadActivity;
 import com.keyloop.leads.lead.domain.LeadPriority;
 import com.keyloop.leads.lead.domain.LeadSource;
 import com.keyloop.leads.lead.domain.LeadStatus;
+import com.keyloop.leads.lead.domain.LeadStatusTransitionPolicy;
 import com.keyloop.leads.lead.domain.UserRole;
 import com.keyloop.leads.lead.domain.Vehicle;
 import com.keyloop.leads.shared.logging.CidLogContext;
@@ -55,6 +56,7 @@ public class DefaultLeadService implements LeadService {
     private final LeadResponseMapper mapper;
     private final LeadStatusNotificationService leadStatusNotificationService;
     private final LeadRealtimeService leadRealtimeService;
+    private final LeadStatusTransitionPolicy leadStatusTransitionPolicy;
 
     public DefaultLeadService(
         AuthenticatedUserService authenticatedUserService,
@@ -67,7 +69,8 @@ public class DefaultLeadService implements LeadService {
         LeadActivityPort leadActivityPort,
         LeadResponseMapper mapper,
         LeadStatusNotificationService leadStatusNotificationService,
-        LeadRealtimeService leadRealtimeService
+        LeadRealtimeService leadRealtimeService,
+        LeadStatusTransitionPolicy leadStatusTransitionPolicy
     ) {
         this.authenticatedUserService = authenticatedUserService;
         this.leadAccessPolicy = leadAccessPolicy;
@@ -80,6 +83,7 @@ public class DefaultLeadService implements LeadService {
         this.mapper = mapper;
         this.leadStatusNotificationService = leadStatusNotificationService;
         this.leadRealtimeService = leadRealtimeService;
+        this.leadStatusTransitionPolicy = leadStatusTransitionPolicy;
     }
 
     @Override
@@ -189,6 +193,12 @@ public class DefaultLeadService implements LeadService {
                 CidLogContext.currentRequestId()
             );
             return mapper.detail(lead, leadActivityPort.findTimelineByLeadId(leadId));
+        }
+        if (!leadStatusTransitionPolicy.canTransition(previousStatus, command.status())) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Invalid lead status transition from " + previousStatus + " to " + command.status()
+            );
         }
         lead.updateStatus(command.status());
         leadPort.save(lead);

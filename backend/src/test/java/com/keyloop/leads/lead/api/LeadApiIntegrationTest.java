@@ -40,9 +40,11 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,6 +66,7 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     @Autowired OnlineLeadNotificationPort onlineLeadNotificationPort;
     @Autowired LeadNotificationInboxService leadNotificationInboxService;
     @Autowired OnlineLeadEventPort onlineLeadEventPort;
+    @Autowired JdbcTemplate jdbcTemplate;
 
     @Test
     void givenAssignedLeadWhenSalespersonRequestsInboxThenLeadIsReturned() throws Exception {
@@ -207,7 +210,7 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void givenAuthorizedUserWhenStatusChangesThenLeadStatusAndActivityTimelineAreUpdated() throws Exception {
+    void givenNewLeadWhenStatusChangesToContactedThenLeadIsUpdated() throws Exception {
         mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
                 .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -227,6 +230,50 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
             .andExpect(jsonPath("$.data.lastActivity.type").value("STATUS_CHANGE"))
             .andExpect(jsonPath("$.data.lastActivity.previousStatus").value("NEW"))
             .andExpect(jsonPath("$.data.lastActivity.newStatus").value("CONTACTED"));
+    }
+
+    @Test
+    void givenQualifiedLeadWhenStatusChangesDirectlyToClosedWonThenBadRequestReturnedAndStatusRemains() throws Exception {
+        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "CONTACTED").andExpect(status().isOk());
+        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "QUALIFIED").andExpect(status().isOk());
+
+        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "CLOSED_WON")
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("Invalid lead status transition from QUALIFIED to CLOSED_WON"));
+
+        mockMvc.perform(get("/api/v1/leads/{leadId}", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("QUALIFIED"));
+    }
+
+    @Test
+    void givenClosedLeadWhenStatusChangesThenBadRequestReturnedAndStatusRemains() throws Exception {
+        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "CONTACTED").andExpect(status().isOk());
+        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "QUALIFIED").andExpect(status().isOk());
+        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "APPOINTMENT_SET").andExpect(status().isOk());
+        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "CLOSED_WON").andExpect(status().isOk());
+
+        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "CONTACTED")
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("Invalid lead status transition from CLOSED_WON to CONTACTED"));
+
+        mockMvc.perform(get("/api/v1/leads/{leadId}", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("CLOSED_WON"));
+    }
+
+    @Test
+    void givenActiveLeadWhenStatusChangesToClosedLostThenLeadIsClosedLost() throws Exception {
+        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "CLOSED_LOST")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("CLOSED_LOST"));
+
+        mockMvc.perform(get("/api/v1/leads/{leadId}", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("CLOSED_LOST"));
     }
 
     @Test
@@ -429,15 +476,7 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void givenSubscribedManagerWhenLeadStatusChangesThenSseEventIsDelivered() throws Exception {
-        mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
-                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                    {
-                      "status": "NEW"
-                    }
-                    """))
-            .andExpect(status().isOk());
+        resetSeedLeadStatus(LEAD_ASSIGNED_TO_ALICE, "NEW");
 
         List<LeadChangedEvent> received = new CopyOnWriteArrayList<>();
         LeadEventSubscription subscription = onlineLeadEventPort.subscribe(new LeadEventSubscriber(
@@ -467,19 +506,7 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
             });
         } finally {
             subscription.close();
-            mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
-                    .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("""
-                        {
-                          "status": "NEW"
-                        }
-                        """))
-                .andExpect(status().isOk());
-            mockMvc.perform(patch("/api/v1/notifications/read-all")
-                    .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
-                .andExpect(status().isOk());
-            leadNotificationInboxService.deleteExpiredReadNotifications(Instant.now().plus(Duration.ofDays(31)));
+            resetSeedLeadStatus(LEAD_ASSIGNED_TO_ALICE, "NEW");
         }
     }
 
@@ -987,10 +1014,6 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
             .andExpect(jsonPath("$.requestId").value("invalid-assignment-target-test"));
     }
 
-    private String bearer(String userId) {
-        return "Bearer user:" + userId;
-    }
-
     private String createManagerNotification() throws Exception {
         mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
                 .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
@@ -1008,6 +1031,28 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
             .andExpect(jsonPath("$.data.totalItems").value(1))
             .andReturn();
         return JsonPath.read(result.getResponse().getContentAsString(), "$.data.items[0].notificationId");
+    }
+
+    private ResultActions updateLeadStatus(String leadId, String userId, String requestedStatus) throws Exception {
+        return mockMvc.perform(patch("/api/v1/leads/{leadId}/status", leadId)
+            .header(HttpHeaders.AUTHORIZATION, bearer(userId))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {
+                  "status": "%s"
+                }
+                """.formatted(requestedStatus)));
+    }
+
+    private void resetSeedLeadStatus(String leadId, String status) {
+        UUID id = UUID.fromString(leadId);
+        jdbcTemplate.update("delete from notifications where lead_id = ?", id);
+        jdbcTemplate.update("delete from lead_activities where lead_id = ? and type = 'STATUS_CHANGE'", id);
+        jdbcTemplate.update("update leads set status = ?, updated_at = created_at where id = ?", status, id);
+    }
+
+    private String bearer(String userId) {
+        return "Bearer user:" + userId;
     }
 
     private MockHttpSession loginSession(String email) throws Exception {
