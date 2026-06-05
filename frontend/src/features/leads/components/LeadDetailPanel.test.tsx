@@ -27,6 +27,22 @@ describe('LeadDetailPanel', () => {
     expect(screen.queryByRole('textbox', { name: 'Summary' })).not.toBeInTheDocument()
   })
 
+  it('shouldRenderStatusEditorWhenUserCanUpdateStatus', () => {
+    render(
+      <LeadDetailPanel
+        lead={leadDetail}
+        referenceData={referenceData}
+        canAssign={false}
+        canUpdateStatus
+        onStatusChange={vi.fn()}
+        onAssign={vi.fn()}
+        onLogActivity={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Change Status' })).toBeInTheDocument()
+  })
+
   it('shouldKeepActivityTimelineScrollableWhenManyActivitiesExist', () => {
     render(
       <LeadDetailPanel
@@ -274,7 +290,7 @@ describe('LeadDetailPanel', () => {
     )
   })
 
-  it('shouldRenderReadOnlyStatusWhenUserCannotUpdateStatus', async () => {
+  it('shouldHideStatusEditorWhenUserCannotUpdateStatus', () => {
     const onStatusChange = vi.fn()
     render(
       <LeadDetailPanel
@@ -290,8 +306,45 @@ describe('LeadDetailPanel', () => {
 
     expect(screen.queryByRole('button', { name: 'Change Status' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Request Close' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Update' })).not.toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Change lead status' })).not.toBeInTheDocument()
     expect(onStatusChange).not.toHaveBeenCalled()
+  })
+
+  it('shouldKeepReadOnlyStatusBadgeWhenUserCannotUpdateStatus', () => {
+    render(
+      <LeadDetailPanel
+        lead={leadDetail}
+        referenceData={referenceData}
+        canAssign={false}
+        canUpdateStatus={false}
+        onStatusChange={vi.fn()}
+        onAssign={vi.fn()}
+        onLogActivity={vi.fn()}
+      />,
+    )
+
+    expect(screen.getAllByText('New').length).toBeGreaterThan(0)
+    expect(screen.getByRole('region', { name: 'Lead actions' })).toHaveTextContent('Current status')
+  })
+
+  it('shouldKeepAssignmentControlsWhenStatusEditorIsHidden', () => {
+    render(
+      <LeadDetailPanel
+        lead={leadDetail}
+        referenceData={referenceData}
+        canAssign
+        canUpdateStatus={false}
+        onStatusChange={vi.fn()}
+        onAssign={vi.fn()}
+        onLogActivity={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: 'Change Status' })).not.toBeInTheDocument()
+    expect(screen.getByText('Assign To')).toBeInTheDocument()
+    expect(screen.getByText('Alice Sales')).toBeInTheDocument()
+    expect(screen.getByLabelText('Assign to')).toBeEnabled()
   })
 
   it('shouldRenderRequestCloseForSalesperson', () => {
