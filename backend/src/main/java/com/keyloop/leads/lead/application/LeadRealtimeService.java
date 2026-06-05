@@ -18,4 +18,8 @@ public interface LeadRealtimeService {
     void publishAssignmentChanged(Lead lead, UUID previousAssigneeId, UUID newAssigneeId);
 
     void publishActivityLogged(Lead lead);
+
+    void publishClosureRequested(Lead lead);
+
+    void publishClosureRequestDecided(Lead lead);
 }

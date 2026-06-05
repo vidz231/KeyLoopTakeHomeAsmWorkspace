@@ -37,7 +37,7 @@ export function subscribeToLeadStatusNotifications(onStatusChanged: StatusChange
   const events = new EventSource('/api/v1/notifications/stream', {
     withCredentials: true,
   })
-  const handleStatusChanged = (event: MessageEvent<string>) => {
+  const handleNotification = (event: MessageEvent<string>) => {
     try {
       onStatusChanged(JSON.parse(event.data) as LeadNotificationResponse)
     } catch {
@@ -45,10 +45,14 @@ export function subscribeToLeadStatusNotifications(onStatusChanged: StatusChange
     }
   }
 
-  events.addEventListener('lead-status-changed', handleStatusChanged)
+  events.addEventListener('lead-status-changed', handleNotification)
+  events.addEventListener('lead-closure-requested', handleNotification)
+  events.addEventListener('lead-closure-decided', handleNotification)
 
   return () => {
-    events.removeEventListener('lead-status-changed', handleStatusChanged)
+    events.removeEventListener('lead-status-changed', handleNotification)
+    events.removeEventListener('lead-closure-requested', handleNotification)
+    events.removeEventListener('lead-closure-decided', handleNotification)
     events.close()
   }
 }

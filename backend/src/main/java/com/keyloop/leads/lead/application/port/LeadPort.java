@@ -19,6 +19,7 @@ public interface LeadPort {
         UUID campaignId,
         UUID assignedUserId,
         boolean followUpDue,
+        boolean closurePending,
         Instant now,
         String search,
         Pageable pageable
@@ -35,7 +36,8 @@ public interface LeadPort {
         long newLeads,
         long contactedLeads,
         long unassignedLeads,
-        long followUpsDue
+        long followUpsDue,
+        long closureRequestsPending
     ) {
     }
 }

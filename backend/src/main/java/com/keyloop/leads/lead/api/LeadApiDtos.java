@@ -1,6 +1,7 @@
 package com.keyloop.leads.lead.api;
 
 import com.keyloop.leads.lead.domain.LeadActivityType;
+import com.keyloop.leads.lead.domain.LeadClosureDecision;
 import com.keyloop.leads.lead.domain.LeadPriority;
 import com.keyloop.leads.lead.domain.LeadStatus;
 import jakarta.validation.Valid;
@@ -52,6 +53,18 @@ public final class LeadApiDtos {
     public record UpdateLeadStatusRequest(
         @NotNull LeadStatus status,
         @Size(max = 2000) String reason
+    ) {
+    }
+
+    public record CreateLeadClosureRequestRequest(
+        @NotNull LeadStatus requestedStatus,
+        @NotBlank @Size(max = 2000) String reason
+    ) {
+    }
+
+    public record ReviewLeadClosureRequestRequest(
+        @NotNull LeadClosureDecision decision,
+        @Size(max = 2000) String reviewerNote
     ) {
     }
 

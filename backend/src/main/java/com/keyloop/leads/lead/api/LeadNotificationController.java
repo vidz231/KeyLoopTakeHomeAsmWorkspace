@@ -64,7 +64,7 @@ public class LeadNotificationController {
         LeadNotificationStreamSubscription subscription = leadNotificationStreamService.subscribe(
             authentication,
             notification -> emitter.send(SseEmitter.event()
-                .name("lead-status-changed")
+                .name(notificationEventName(notification))
                 .data(notification))
         );
 
@@ -81,5 +81,13 @@ public class LeadNotificationController {
             emitter.completeWithError(exception);
         }
         return emitter;
+    }
+
+    private String notificationEventName(LeadNotificationResponse notification) {
+        return switch (notification.type()) {
+            case "LEAD_CLOSURE_REQUESTED" -> "lead-closure-requested";
+            case "LEAD_CLOSURE_DECIDED" -> "lead-closure-decided";
+            default -> "lead-status-changed";
+        };
     }
 }

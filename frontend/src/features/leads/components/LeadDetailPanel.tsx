@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react'
 import {
   CheckIcon,
+  CheckCircleIcon,
   ClipboardListIcon,
+  FileCheck2Icon,
   MailIcon,
   MessageSquarePlusIcon,
   PhoneIcon,
+  XCircleIcon,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -35,9 +38,11 @@ import { fullName, labelize, shortDateTime, vehicleName } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type {
   CreateLeadActivityRequest,
+  CreateLeadClosureRequestRequest,
   LeadActivityType,
   LeadDetailResponse,
   LeadFollowUpResponse,
+  ReviewLeadClosureRequestRequest,
   LeadStatus,
   ReferenceDataResponse,
 } from '@/features/leads/types'
@@ -48,11 +53,19 @@ type LeadDetailPanelProps = {
   referenceData?: ReferenceDataResponse
   canAssign: boolean
   canUpdateStatus: boolean
+  canRequestClosure?: boolean
+  canReviewClosure?: boolean
   isBusy?: boolean
   className?: string
   onStatusChange: (leadId: string, status: LeadStatus, reason?: string) => void
   onAssign: (leadId: string, assignedToUserId: string) => void
   onLogActivity: (leadId: string, request: CreateLeadActivityRequest) => void
+  onRequestClosure?: (leadId: string, request: CreateLeadClosureRequestRequest) => void
+  onReviewClosure?: (
+    leadId: string,
+    requestId: string,
+    request: ReviewLeadClosureRequestRequest,
+  ) => void
 }
 
 const NO_FOLLOW_UP_COMPLETION = '__NO_FOLLOW_UP_COMPLETION__'
@@ -62,11 +75,15 @@ export function LeadDetailPanel({
   referenceData,
   canAssign,
   canUpdateStatus,
+  canRequestClosure = false,
+  canReviewClosure = false,
   isBusy,
   className,
   onStatusChange,
   onAssign,
   onLogActivity,
+  onRequestClosure = () => undefined,
+  onReviewClosure = () => undefined,
 }: LeadDetailPanelProps) {
   const allStatusOptions = referenceData?.statuses ?? []
   const activityOptions = referenceData?.activityTypes ?? []
@@ -173,14 +190,24 @@ export function LeadDetailPanel({
             <StatusBadge status={lead.status} />
           </div>
           <div className="flex flex-wrap gap-2">
-            <ChangeLeadStatusDialog
-              key={`${lead.id}-${lead.status}`}
-              lead={lead}
-              statusOptions={allStatusOptions}
-              canUpdateStatus={canUpdateStatus}
-              isBusy={isBusy}
-              onStatusChange={onStatusChange}
-            />
+            {canUpdateStatus && (
+              <ChangeLeadStatusDialog
+                key={`${lead.id}-${lead.status}`}
+                lead={lead}
+                statusOptions={allStatusOptions}
+                canUpdateStatus={canUpdateStatus}
+                isBusy={isBusy}
+                onStatusChange={onStatusChange}
+              />
+            )}
+            {canRequestClosure && (
+              <RequestCloseDialog
+                key={`${lead.id}-${lead.pendingClosureRequest?.id ?? 'none'}`}
+                lead={lead}
+                isBusy={isBusy}
+                onRequestClosure={onRequestClosure}
+              />
+            )}
             <LogActivityDialog
               lead={lead}
               activityOptions={activityOptions}
@@ -190,6 +217,15 @@ export function LeadDetailPanel({
             />
           </div>
         </section>
+
+        {lead.pendingClosureRequest && (
+          <PendingClosureRequestPanel
+            lead={lead}
+            canReviewClosure={canReviewClosure}
+            isBusy={isBusy}
+            onReviewClosure={onReviewClosure}
+          />
+        )}
 
         <section className="grid gap-3">
           <label className="flex min-w-0 flex-col gap-1">
@@ -497,6 +533,200 @@ function ConfirmStatusChangeDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+type RequestCloseDialogProps = {
+  lead: LeadDetailResponse
+  isBusy?: boolean
+  onRequestClosure: (leadId: string, request: CreateLeadClosureRequestRequest) => void
+}
+
+type RequestCloseDialogState = {
+  open: boolean
+  requestedStatus: Extract<LeadStatus, 'CLOSED_WON' | 'CLOSED_LOST'>
+  reason: string
+  reasonError?: string
+}
+
+const closedRequestCloseDialogState: RequestCloseDialogState = {
+  open: false,
+  requestedStatus: 'CLOSED_WON',
+  reason: '',
+}
+
+function RequestCloseDialog({
+  lead,
+  isBusy,
+  onRequestClosure,
+}: RequestCloseDialogProps) {
+  const [dialogState, setDialogState] = useState<RequestCloseDialogState>(closedRequestCloseDialogState)
+  const hasPendingRequest = Boolean(lead.pendingClosureRequest)
+  const isClosed = isTerminalStatus(lead.status)
+  const disabled = isBusy || hasPendingRequest || isClosed
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    setDialogState(nextOpen ? { ...closedRequestCloseDialogState, open: true } : closedRequestCloseDialogState)
+  }
+
+  const submitRequest = () => {
+    const reason = dialogState.reason.trim()
+    if (!reason) {
+      setDialogState((current) => ({
+        ...current,
+        reasonError: 'Closure reason is required.',
+      }))
+      return
+    }
+    if (reason.length > 2000) {
+      setDialogState((current) => ({
+        ...current,
+        reasonError: 'Closure reason must be 2000 characters or fewer.',
+      }))
+      return
+    }
+    onRequestClosure(lead.id, {
+      requestedStatus: dialogState.requestedStatus,
+      reason,
+    })
+    setDialogState(closedRequestCloseDialogState)
+  }
+
+  return (
+    <Dialog open={dialogState.open} onOpenChange={handleOpenChange}>
+      <DialogTrigger render={<Button variant="outline" disabled={disabled} />}>
+        <FileCheck2Icon data-icon="inline-start" />
+        Request Close
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Request lead closure</DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-4">
+          <label className="flex flex-col gap-2">
+            <Label>Requested status</Label>
+            <Select
+              value={dialogState.requestedStatus}
+              onValueChange={(next) =>
+                setDialogState((current) => ({
+                  ...current,
+                  requestedStatus: String(next) as Extract<LeadStatus, 'CLOSED_WON' | 'CLOSED_LOST'>,
+                }))
+              }
+              items={[
+                { label: 'Closed Won', value: 'CLOSED_WON' },
+                { label: 'Closed Lost', value: 'CLOSED_LOST' },
+              ]}
+            >
+              <SelectTrigger className="w-full" aria-label="Requested status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="CLOSED_WON">Closed Won</SelectItem>
+                  <SelectItem value="CLOSED_LOST">Closed Lost</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </label>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="closure-reason">Closure reason</Label>
+            <Textarea
+              id="closure-reason"
+              aria-invalid={Boolean(dialogState.reasonError)}
+              value={dialogState.reason}
+              onChange={(event) =>
+                setDialogState((current) => ({
+                  ...current,
+                  reason: event.target.value,
+                  reasonError: undefined,
+                }))
+              }
+              placeholder="Reason for manager review"
+            />
+            {dialogState.reasonError && (
+              <span className="text-sm text-destructive" role="alert">
+                {dialogState.reasonError}
+              </span>
+            )}
+          </div>
+        </div>
+        <DialogFooter>
+          <Button disabled={isBusy} onClick={submitRequest}>
+            Submit Request
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+type PendingClosureRequestPanelProps = {
+  lead: LeadDetailResponse
+  canReviewClosure: boolean
+  isBusy?: boolean
+  onReviewClosure: (
+    leadId: string,
+    requestId: string,
+    request: ReviewLeadClosureRequestRequest,
+  ) => void
+}
+
+function PendingClosureRequestPanel({
+  lead,
+  canReviewClosure,
+  isBusy,
+  onReviewClosure,
+}: PendingClosureRequestPanelProps) {
+  const request = lead.pendingClosureRequest
+  const [reviewerNote, setReviewerNote] = useState('')
+  if (!request) {
+    return null
+  }
+
+  const review = (decision: ReviewLeadClosureRequestRequest['decision']) => {
+    onReviewClosure(lead.id, request.id, {
+      decision,
+      reviewerNote: reviewerNote.trim() || undefined,
+    })
+    setReviewerNote('')
+  }
+
+  return (
+    <section className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50/50 p-3 text-sm">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-muted-foreground">Pending Closure Request</span>
+          <span className="font-medium">{labelize(request.requestedStatus)}</span>
+          <span className="text-xs text-muted-foreground">
+            {request.requestedByDisplayName} · {shortDateTime(request.createdAt)}
+          </span>
+        </div>
+        <Badge variant="secondary">{labelize(request.status)}</Badge>
+      </div>
+      <p className="text-muted-foreground">{request.reason}</p>
+      {canReviewClosure && (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="closure-reviewer-note">Reviewer note</Label>
+          <Textarea
+            id="closure-reviewer-note"
+            value={reviewerNote}
+            onChange={(event) => setReviewerNote(event.target.value)}
+            placeholder="Optional note for the requester"
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={isBusy} onClick={() => review('APPROVE')}>
+              <CheckCircleIcon data-icon="inline-start" />
+              Approve
+            </Button>
+            <Button variant="outline" disabled={isBusy} onClick={() => review('REJECT')}>
+              <XCircleIcon data-icon="inline-start" />
+              Reject
+            </Button>
+          </div>
+        </div>
+      )}
+    </section>
   )
 }
 

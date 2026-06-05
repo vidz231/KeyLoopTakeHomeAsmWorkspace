@@ -87,7 +87,7 @@ The dictionary below is sourced from Flyway migrations under `src/main/resources
 | `vehicle_id` | `uuid` | Yes | Created/reused from request | FK to `vehicles(id)` | Vehicle of interest. |
 | `source_id` | `uuid` | Yes | Resolved from `sourceCode` | FK to `lead_sources(id)`; index `ix_leads_source` | Lead origin/source taxonomy. |
 | `campaign_id` | `uuid` | No | API request | FK to `campaigns(id)`; partial index `ix_leads_campaign where campaign_id is not null` | Optional marketing campaign attribution. |
-| `status` | `varchar(40)` | Yes | Application default `NEW` | Check `NEW`, `CONTACTED`, `QUALIFIED`, `APPOINTMENT_SET`, `CLOSED_WON`, `CLOSED_LOST`; index `ix_leads_dealership_status_received` | Sales pipeline status. Managers/admins can manually set any valid status; customer-contact activities automatically move only `NEW` leads to `CONTACTED`. |
+| `status` | `varchar(40)` | Yes | Application default `NEW` | Check `NEW`, `CONTACTED`, `QUALIFIED`, `APPOINTMENT_SET`, `CLOSED_WON`, `CLOSED_LOST`; index `ix_leads_dealership_status_received` | Official sales pipeline status. Managers/admins can manually set any valid status; customer-contact activities automatically move only `NEW` leads to `CONTACTED`; sales closure requests do not change this field until manager/admin approval. |
 | `priority` | `varchar(40)` | Yes | API request or application default `NORMAL` | Check `LOW`, `NORMAL`, `HIGH`, `URGENT` | Lead priority for inbox sorting/triage. |
 | `inquiry_message` | `varchar(2000)` | No | API request | None | Optional customer inquiry body; API max 2000 characters. |
 | `received_at` | `timestamptz` | Yes | API request or application timestamp | Index `ix_leads_dealership_status_received` | Time the lead was received from the channel. |
@@ -136,6 +136,22 @@ The dictionary below is sourced from Flyway migrations under `src/main/resources
 | `created_at` | `timestamptz` | Yes | Application timestamp | None | Time the task was created. |
 | `updated_at` | `timestamptz` | Yes | Application timestamp | None | Time the task was last changed. |
 
+## `lead_closure_requests`
+
+| Column | Type | Required | Default/source | Constraints/indexes | Description |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Yes | Application generated | Primary key | Closure request identifier used by review endpoint. |
+| `lead_id` | `uuid` | Yes | Path parameter | FK to `leads(id) on delete cascade`; partial unique index `ux_lead_closure_requests_pending_lead where status = 'PENDING'`; index `ix_lead_closure_requests_lead_status` | Lead whose closure is being requested. |
+| `requested_status` | `varchar(40)` | Yes | API request | Check `CLOSED_WON`, `CLOSED_LOST` | Requested official closed status. |
+| `reason` | `varchar(2000)` | Yes | API request | Non-blank check | Salesperson-provided closure reason. |
+| `requested_by_user_id` | `uuid` | Yes | Authenticated salesperson | FK to `app_users(id)` | Salesperson who submitted the request. |
+| `status` | `varchar(40)` | Yes | Application state | Check `PENDING`, `APPROVED`, `REJECTED`; index `ix_lead_closure_requests_status_created` | Review lifecycle state. |
+| `reviewed_by_user_id` | `uuid` | No | Authenticated reviewer | FK to `app_users(id)`; review consistency check | Manager/admin who approved or rejected the request. |
+| `reviewed_at` | `timestamptz` | No | Application timestamp | Review consistency check | Time the request was reviewed. |
+| `reviewer_note` | `varchar(2000)` | No | API request or manual status resolution | None | Optional reviewer note for the requester. |
+| `created_at` | `timestamptz` | Yes | Application timestamp | Index `ix_lead_closure_requests_status_created` | Time the request was created. |
+| `updated_at` | `timestamptz` | Yes | Application timestamp | None | Time the request was last changed. |
+
 ## `notifications`
 
 | Column | Type | Required | Default/source | Constraints/indexes | Description |
@@ -143,9 +159,9 @@ The dictionary below is sourced from Flyway migrations under `src/main/resources
 | `id` | `uuid` | Yes | Application generated | Primary key | Notification identifier returned by the notification APIs and SSE events. |
 | `recipient_user_id` | `uuid` | Yes | Eligible active staff recipient | FK to `app_users(id) on delete cascade`; index `ix_notifications_recipient_read_created` with `read_at`, `created_at desc` | User who owns the notification. Owner scope is enforced for read actions. |
 | `lead_id` | `uuid` | Yes | Status-changed lead | FK to `leads(id) on delete cascade` | Lead that triggered the notification. |
-| `actor_user_id` | `uuid` | Yes | Authenticated status-change actor | FK to `app_users(id)` | User who changed the lead status. The actor is excluded from recipients. |
-| `type` | `varchar(80)` | Yes | Application notification type | None | Notification type, currently `LEAD_STATUS_CHANGED`. |
-| `payload` | `jsonb` | Yes | Application payload mapper | None | Typed status-change metadata: actor display name, customer, vehicle, previous status, and new status. |
+| `actor_user_id` | `uuid` | Yes | Authenticated event actor | FK to `app_users(id)` | User who triggered the notification. The actor is excluded from status-change and closure-request manager recipients. |
+| `type` | `varchar(80)` | Yes | Application notification type | None | Notification type: `LEAD_STATUS_CHANGED`, `LEAD_CLOSURE_REQUESTED`, or `LEAD_CLOSURE_DECIDED`. |
+| `payload` | `jsonb` | Yes | Application payload mapper | None | Typed event metadata for status changes, closure requests, or closure decisions. |
 | `created_at` | `timestamptz` | Yes | Application timestamp | Index `ix_notifications_recipient_read_created` | Time the unread notification was created. |
 | `read_at` | `timestamptz` | No | Set by read API | Index `ix_notifications_recipient_read_created` | Null means unread; non-null means read. |
 | `expires_at` | `timestamptz` | No | `read_at + 30 days` | Partial index `ix_notifications_expires_at where expires_at is not null` | Retention cutoff for read notifications. Unread notifications keep this null. |
@@ -157,7 +173,9 @@ The dictionary below is sourced from Flyway migrations under `src/main/resources
 - `leads.priority`: one of `LOW`, `NORMAL`, `HIGH`, `URGENT`.
 - `lead_activities.type`: one of `CALL`, `EMAIL`, `SMS`, `NOTE`, `MEETING`, `STATUS_CHANGE`.
 - `lead_follow_ups.status`: one of `OPEN`, `COMPLETED`; completed rows require `completed_at`, `completed_by_user_id`, and `completion_activity_id`.
+- `lead_closure_requests.status`: one of `PENDING`, `APPROVED`, `REJECTED`; reviewed rows require `reviewed_at` and `reviewed_by_user_id`.
 - Active assignments are enforced with a partial unique index on `lead_assignments(lead_id) where ended_at is null`.
+- One pending closure request per lead is enforced with a partial unique index on `lead_closure_requests(lead_id) where status = 'PENDING'`.
 - Lead inbox queries are supported by indexes on dealership/status, received date, source, campaign, customer, vehicle, assignment, open follow-up due date, and activity timeline ordering.
 - Notification inbox queries are supported by `notifications(recipient_user_id, read_at, created_at desc)`.
 - Notification retention cleanup uses the partial `notifications(expires_at)` index and deletes only rows whose `expires_at <= now`.

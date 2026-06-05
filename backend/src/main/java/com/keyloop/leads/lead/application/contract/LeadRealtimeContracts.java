@@ -13,7 +13,9 @@ public final class LeadRealtimeContracts {
         CREATED,
         STATUS_CHANGED,
         ASSIGNMENT_CHANGED,
-        ACTIVITY_LOGGED
+        ACTIVITY_LOGGED,
+        CLOSURE_REQUESTED,
+        CLOSURE_REQUEST_DECIDED
     }
 
     public record LeadChangedEvent(

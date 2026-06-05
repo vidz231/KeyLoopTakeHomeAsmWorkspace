@@ -1,6 +1,7 @@
 package com.keyloop.leads.lead.infrastructure;
 
 import com.keyloop.leads.lead.domain.Lead;
+import com.keyloop.leads.lead.domain.LeadClosureRequestStatus;
 import com.keyloop.leads.lead.domain.LeadFollowUpStatus;
 import com.keyloop.leads.lead.domain.LeadStatus;
 import java.time.Instant;
@@ -35,6 +36,15 @@ public interface LeadRepository extends JpaRepository<Lead, UUID> {
                 )
               )
               and (
+                :closurePending = false
+                or exists (
+                  select closureRequest.id
+                  from LeadClosureRequest closureRequest
+                  where closureRequest.lead = l
+                    and closureRequest.status = :pendingClosureRequestStatus
+                )
+              )
+              and (
                 :search is null
                 or lower(l.customer.firstName) like lower(concat('%', :search, '%'))
                 or lower(l.customer.lastName) like lower(concat('%', :search, '%'))
@@ -65,6 +75,15 @@ public interface LeadRepository extends JpaRepository<Lead, UUID> {
                 )
               )
               and (
+                :closurePending = false
+                or exists (
+                  select closureRequest.id
+                  from LeadClosureRequest closureRequest
+                  where closureRequest.lead = l
+                    and closureRequest.status = :pendingClosureRequestStatus
+                )
+              )
+              and (
                 :search is null
                 or lower(l.customer.firstName) like lower(concat('%', :search, '%'))
                 or lower(l.customer.lastName) like lower(concat('%', :search, '%'))
@@ -85,6 +104,8 @@ public interface LeadRepository extends JpaRepository<Lead, UUID> {
         @Param("assignedUserId") UUID assignedUserId,
         @Param("followUpDue") boolean followUpDue,
         @Param("openFollowUpStatus") LeadFollowUpStatus openFollowUpStatus,
+        @Param("closurePending") boolean closurePending,
+        @Param("pendingClosureRequestStatus") LeadClosureRequestStatus pendingClosureRequestStatus,
         @Param("now") Instant now,
         @Param("search") String search,
         Pageable pageable
@@ -140,5 +161,25 @@ public interface LeadRepository extends JpaRepository<Lead, UUID> {
         @Param("assignedOnly") boolean assignedOnly,
         @Param("openFollowUpStatus") LeadFollowUpStatus openFollowUpStatus,
         @Param("now") Instant now
+    );
+
+    @Query("""
+        select count(distinct l)
+        from Lead l
+        left join l.assignments a
+        where l.dealership.id = :dealershipId
+          and (:assignedOnly = false or (a.endedAt is null and a.assignedTo.id = :userId))
+          and exists (
+            select closureRequest.id
+            from LeadClosureRequest closureRequest
+            where closureRequest.lead = l
+              and closureRequest.status = :pendingClosureRequestStatus
+          )
+        """)
+    long countScopedClosureRequestsPending(
+        @Param("dealershipId") UUID dealershipId,
+        @Param("userId") UUID userId,
+        @Param("assignedOnly") boolean assignedOnly,
+        @Param("pendingClosureRequestStatus") LeadClosureRequestStatus pendingClosureRequestStatus
     );
 }

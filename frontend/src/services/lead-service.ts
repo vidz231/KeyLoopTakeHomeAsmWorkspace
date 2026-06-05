@@ -1,13 +1,16 @@
 import { apiRequest } from '@/lib/api-client'
 import type {
   CreateLeadActivityRequest,
+  CreateLeadClosureRequestRequest,
   CreateLeadRequest,
   DashboardSummaryResponse,
   LeadAssignmentResponse,
+  LeadClosureRequestResponse,
   LeadDetailResponse,
   LeadFilters,
   LeadSummaryResponse,
   PagedResponse,
+  ReviewLeadClosureRequestRequest,
   UpdateLeadStatusRequest,
 } from '@/features/leads/types'
 
@@ -31,6 +34,7 @@ function leadSearchParams(filters: LeadFilters) {
     campaignId: filters.campaignId,
     assignedUserId: filters.assignedUserId,
     followUpDue: filters.followUpDue ? 'true' : undefined,
+    closurePending: filters.closurePending ? 'true' : undefined,
   }
 }
 
@@ -62,6 +66,33 @@ export function logLeadActivity(
   return apiRequest(`/api/v1/leads/${leadId}/activities`, {
     method: 'POST',
     body: request,
+  })
+}
+
+export function createLeadClosureRequest(
+  leadId: string,
+  request: CreateLeadClosureRequestRequest,
+) {
+  return apiRequest<LeadClosureRequestResponse>(`/api/v1/leads/${leadId}/closure-requests`, {
+    method: 'POST',
+    body: {
+      requestedStatus: request.requestedStatus,
+      reason: request.reason.trim(),
+    },
+  })
+}
+
+export function reviewLeadClosureRequest(
+  leadId: string,
+  requestId: string,
+  request: ReviewLeadClosureRequestRequest,
+) {
+  return apiRequest<LeadDetailResponse>(`/api/v1/leads/${leadId}/closure-requests/${requestId}`, {
+    method: 'PATCH',
+    body: {
+      decision: request.decision,
+      reviewerNote: request.reviewerNote?.trim() || undefined,
+    },
   })
 }
 

@@ -1,6 +1,8 @@
 package com.keyloop.leads.lead.application.contract;
 
 import com.keyloop.leads.lead.domain.CampaignStatus;
+import com.keyloop.leads.lead.domain.LeadClosureDecision;
+import com.keyloop.leads.lead.domain.LeadClosureRequestStatus;
 import com.keyloop.leads.lead.domain.LeadActivityType;
 import com.keyloop.leads.lead.domain.LeadFollowUpStatus;
 import com.keyloop.leads.lead.domain.LeadPriority;
@@ -55,6 +57,12 @@ public final class LeadContracts {
     }
 
     public record UpdateLeadStatusCommand(LeadStatus status, String reason) {
+    }
+
+    public record CreateLeadClosureRequestCommand(LeadStatus requestedStatus, String reason) {
+    }
+
+    public record ReviewLeadClosureRequestCommand(LeadClosureDecision decision, String reviewerNote) {
     }
 
     public record AssignLeadCommand(UUID assignedToUserId) {
@@ -153,7 +161,8 @@ public final class LeadContracts {
         long newLeads,
         long contactedLeads,
         long unassignedLeads,
-        long followUpsDue
+        long followUpsDue,
+        long closureRequestsPending
     ) {
     }
 
@@ -198,6 +207,23 @@ public final class LeadContracts {
     ) {
     }
 
+    public record LeadClosureRequestResponse(
+        UUID id,
+        UUID leadId,
+        LeadStatus requestedStatus,
+        String reason,
+        UUID requestedByUserId,
+        String requestedByDisplayName,
+        LeadClosureRequestStatus status,
+        UUID reviewedByUserId,
+        String reviewedByDisplayName,
+        Instant reviewedAt,
+        String reviewerNote,
+        Instant createdAt,
+        Instant updatedAt
+    ) {
+    }
+
     public record LeadSummaryResponse(
         UUID id,
         LeadStatus status,
@@ -209,6 +235,7 @@ public final class LeadContracts {
         LeadAssignmentResponse activeAssignment,
         LeadActivityResponse lastActivity,
         LeadFollowUpResponse nextOpenFollowUp,
+        LeadClosureRequestResponse pendingClosureRequest,
         Instant nextFollowUpAt,
         Instant receivedAt,
         Instant createdAt,
@@ -227,6 +254,7 @@ public final class LeadContracts {
         LeadAssignmentResponse activeAssignment,
         LeadActivityResponse lastActivity,
         LeadFollowUpResponse nextOpenFollowUp,
+        LeadClosureRequestResponse pendingClosureRequest,
         Instant nextFollowUpAt,
         String inquiryMessage,
         Instant receivedAt,

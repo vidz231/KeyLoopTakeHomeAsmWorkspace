@@ -45,6 +45,16 @@ public class DefaultLeadAccessPolicy implements LeadAccessPolicy {
         return sameDealership(user, lead) && (user.getRole() == UserRole.MANAGER || user.getRole() == UserRole.ADMIN);
     }
 
+    @Override
+    public boolean canRequestClosure(AppUser user, Lead lead) {
+        return sameDealership(user, lead) && user.getRole() == UserRole.SALES && isActivelyAssigned(user, lead);
+    }
+
+    @Override
+    public boolean canReviewClosure(AppUser user, Lead lead) {
+        return sameDealership(user, lead) && (user.getRole() == UserRole.MANAGER || user.getRole() == UserRole.ADMIN);
+    }
+
     private boolean sameDealership(AppUser user, Lead lead) {
         return user.getDealership().getId().equals(lead.getDealership().getId());
     }

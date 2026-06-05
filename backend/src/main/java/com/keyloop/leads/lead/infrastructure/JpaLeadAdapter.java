@@ -3,6 +3,7 @@ package com.keyloop.leads.lead.infrastructure;
 import com.keyloop.leads.lead.application.port.LeadPort;
 import com.keyloop.leads.lead.application.port.LeadPort.LeadDashboardCounts;
 import com.keyloop.leads.lead.domain.Lead;
+import com.keyloop.leads.lead.domain.LeadClosureRequestStatus;
 import com.keyloop.leads.lead.domain.LeadFollowUpStatus;
 import com.keyloop.leads.lead.domain.LeadStatus;
 import java.time.Instant;
@@ -31,6 +32,7 @@ public class JpaLeadAdapter implements LeadPort {
         UUID campaignId,
         UUID assignedUserId,
         boolean followUpDue,
+        boolean closurePending,
         Instant now,
         String search,
         Pageable pageable
@@ -45,6 +47,8 @@ public class JpaLeadAdapter implements LeadPort {
             assignedUserId,
             followUpDue,
             LeadFollowUpStatus.OPEN,
+            closurePending,
+            LeadClosureRequestStatus.PENDING,
             now,
             search,
             pageable
@@ -68,7 +72,13 @@ public class JpaLeadAdapter implements LeadPort {
             repository.countScopedInbox(dealershipId, userId, assignedOnly, LeadStatus.NEW),
             repository.countScopedInbox(dealershipId, userId, assignedOnly, LeadStatus.CONTACTED),
             repository.countScopedUnassigned(dealershipId, userId, assignedOnly),
-            repository.countScopedFollowUpsDue(dealershipId, userId, assignedOnly, LeadFollowUpStatus.OPEN, now)
+            repository.countScopedFollowUpsDue(dealershipId, userId, assignedOnly, LeadFollowUpStatus.OPEN, now),
+            repository.countScopedClosureRequestsPending(
+                dealershipId,
+                userId,
+                assignedOnly,
+                LeadClosureRequestStatus.PENDING
+            )
         );
     }
 }

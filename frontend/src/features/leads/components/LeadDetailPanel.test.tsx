@@ -288,11 +288,158 @@ describe('LeadDetailPanel', () => {
       />,
     )
 
-    const changeStatusButton = screen.getByRole('button', { name: 'Change Status' })
-    expect(changeStatusButton).toBeDisabled()
-    await userEvent.click(changeStatusButton)
+    expect(screen.queryByRole('button', { name: 'Change Status' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Request Close' })).not.toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Change lead status' })).not.toBeInTheDocument()
     expect(onStatusChange).not.toHaveBeenCalled()
+  })
+
+  it('shouldRenderRequestCloseForSalesperson', () => {
+    render(
+      <LeadDetailPanel
+        lead={leadDetail}
+        referenceData={referenceData}
+        canAssign={false}
+        canUpdateStatus={false}
+        canRequestClosure
+        onStatusChange={vi.fn()}
+        onAssign={vi.fn()}
+        onLogActivity={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Request Close' })).toBeInTheDocument()
+  })
+
+  it('shouldNotRenderManualStatusChangeForSalesperson', () => {
+    render(
+      <LeadDetailPanel
+        lead={leadDetail}
+        referenceData={referenceData}
+        canAssign={false}
+        canUpdateStatus={false}
+        canRequestClosure
+        onStatusChange={vi.fn()}
+        onAssign={vi.fn()}
+        onLogActivity={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: 'Change Status' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Request Close' })).toBeInTheDocument()
+  })
+
+  it('shouldSubmitClosureRequestWhenSalespersonRequestsClose', async () => {
+    const onRequestClosure = vi.fn()
+    render(
+      <LeadDetailPanel
+        lead={leadDetail}
+        referenceData={referenceData}
+        canAssign={false}
+        canUpdateStatus={false}
+        canRequestClosure
+        onStatusChange={vi.fn()}
+        onAssign={vi.fn()}
+        onLogActivity={vi.fn()}
+        onRequestClosure={onRequestClosure}
+      />,
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Request Close' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Request lead closure' })
+    await userEvent.click(within(dialog).getByLabelText('Requested status'))
+    await userEvent.click(await screen.findByRole('option', { name: 'Closed Lost' }))
+    await userEvent.type(within(dialog).getByLabelText('Closure reason'), 'Customer bought elsewhere')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Submit Request' }))
+
+    expect(onRequestClosure).toHaveBeenCalledWith(
+      leadDetail.id,
+      {
+        requestedStatus: 'CLOSED_LOST',
+        reason: 'Customer bought elsewhere',
+      },
+    )
+  })
+
+  it('shouldRenderPendingClosureCardForManager', () => {
+    render(
+      <LeadDetailPanel
+        lead={leadWithPendingClosureRequest()}
+        referenceData={referenceData}
+        canAssign
+        canUpdateStatus
+        canReviewClosure
+        onStatusChange={vi.fn()}
+        onAssign={vi.fn()}
+        onLogActivity={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Pending Closure Request')).toBeInTheDocument()
+    expect(screen.getByText('Customer bought elsewhere')).toBeInTheDocument()
+    expect(screen.getAllByText(/Alice Sales/).length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reject' })).toBeInTheDocument()
+  })
+
+  it('shouldCallApproveClosureRequestWhenManagerApproves', async () => {
+    const onReviewClosure = vi.fn()
+    const lead = leadWithPendingClosureRequest()
+    render(
+      <LeadDetailPanel
+        lead={lead}
+        referenceData={referenceData}
+        canAssign
+        canUpdateStatus
+        canReviewClosure
+        onStatusChange={vi.fn()}
+        onAssign={vi.fn()}
+        onLogActivity={vi.fn()}
+        onReviewClosure={onReviewClosure}
+      />,
+    )
+
+    await userEvent.type(screen.getByLabelText('Reviewer note'), 'Signed order verified')
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
+
+    expect(onReviewClosure).toHaveBeenCalledWith(
+      lead.id,
+      lead.pendingClosureRequest?.id,
+      {
+        decision: 'APPROVE',
+        reviewerNote: 'Signed order verified',
+      },
+    )
+  })
+
+  it('shouldCallRejectClosureRequestWhenManagerRejects', async () => {
+    const onReviewClosure = vi.fn()
+    const lead = leadWithPendingClosureRequest()
+    render(
+      <LeadDetailPanel
+        lead={lead}
+        referenceData={referenceData}
+        canAssign
+        canUpdateStatus
+        canReviewClosure
+        onStatusChange={vi.fn()}
+        onAssign={vi.fn()}
+        onLogActivity={vi.fn()}
+        onReviewClosure={onReviewClosure}
+      />,
+    )
+
+    await userEvent.type(screen.getByLabelText('Reviewer note'), 'Try one more call')
+    await userEvent.click(screen.getByRole('button', { name: 'Reject' }))
+
+    expect(onReviewClosure).toHaveBeenCalledWith(
+      lead.id,
+      lead.pendingClosureRequest?.id,
+      {
+        decision: 'REJECT',
+        reviewerNote: 'Try one more call',
+      },
+    )
   })
 
   it('shouldShowAllStatusesWhenManagerCanUpdateStatus', async () => {
@@ -415,5 +562,26 @@ function leadWithManyActivities(): LeadDetailResponse {
       occurredAt: `2026-05-29T${String(8 + index).padStart(2, '0')}:10:00Z`,
       createdAt: `2026-05-29T${String(8 + index).padStart(2, '0')}:11:00Z`,
     })),
+  }
+}
+
+function leadWithPendingClosureRequest(): LeadDetailResponse {
+  return {
+    ...leadDetail,
+    pendingClosureRequest: {
+      id: '92000000-0000-0000-0000-000000000001',
+      leadId: leadDetail.id,
+      requestedStatus: 'CLOSED_LOST',
+      reason: 'Customer bought elsewhere',
+      requestedByUserId: referenceData.salesUsers[0].id,
+      requestedByDisplayName: 'Alice Sales',
+      status: 'PENDING',
+      reviewedByUserId: null,
+      reviewedByDisplayName: null,
+      reviewedAt: null,
+      reviewerNote: null,
+      createdAt: '2026-06-05T09:00:00Z',
+      updatedAt: '2026-06-05T09:00:00Z',
+    },
   }
 }

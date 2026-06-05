@@ -54,6 +54,7 @@ Acceptance criteria:
 | FR-004 Lead Assignment And Reassignment | Manager reassigns lead; salesperson assignment attempt denied; invalid target rejected | Manager, Admin, Sales | `PATCH /api/v1/leads/{leadId}/assignment` | `givenManagerAssignsLeadWhenLeadAlreadyAssignedThenPreviousAssignmentIsClosedAndNewAssignmentIsActive`, `givenSalespersonAttemptsAssignmentWhenAuthorizationRunsThenForbiddenReturned`, `givenInvalidAssignmentTargetWhenManagerAssignsLeadThenBadRequestReturnedWithRequestId`, `shouldCreateAssignmentHistoryWhenManagerAssignsLead`, `shouldRejectAssignmentWhenAssigneeIsInactiveOutsideDealershipOrMissing`, `shouldRejectAssignmentWhenAssigneeIsNotSales` |
 | FR-005 Website Lead Creation | Website lead creates CRM aggregate, reuses matching customer, and applies defaults | Website Integration, Manager, Admin | `POST /api/v1/leads` | `givenIncomingWebsiteLeadWhenCreatedThenCustomerVehicleCampaignSourceAreLinked`, `givenBusinessLeadLifecycleWhenWebsiteLeadIsCreatedAssignedWorkedAndStatusUpdatedThenResponsesMatchTechnicalDocs`, `shouldReuseExistingCustomerWhenEmailMatchesWithinDealership`, `shouldDefaultPriorityAndReceivedAtWhenCreateLeadOmitsOptionalValues`, `shouldRejectLeadCreationWhenCallerCannotCreateWebsiteLead`, `shouldRejectCrossDealershipCampaignWhenCreatingLead` |
 | FR-006 Lead Status Update | Manager/admin manually updates, corrects, closes, or reopens lead status; status changes create timeline audit rows; same-status updates avoid duplicate audit noise; salesperson manual status updates are forbidden | Manager, Admin, Sales | `PATCH /api/v1/leads/{leadId}/status` | `givenDealershipLeadWhenManagerPatchesStatusThenStatusIsUpdated`, `givenManagerReopensClosedLeadWhenStatusPatchedThenStatusIsUpdated`, `givenAssignedLeadWhenSalespersonPatchesStatusThenForbiddenReturned`, `givenActiveLeadWhenStatusChangesToClosedLostThenLeadIsClosedLost`, `givenSameStatusWhenStatusUpdateRunsThenNoDuplicateStatusActivityIsCreated`, `givenUnauthorizedUserWhenStatusUpdateRunsThenForbiddenReturnedAndTimelineUnchanged`, `givenBusinessLeadLifecycleWhenWebsiteLeadIsCreatedAssignedWorkedAndStatusUpdatedThenResponsesMatchTechnicalDocs`, `givenInvalidRequestsWhenValidationRunsThenBadRequestContainsRequestId`, `shouldCreateStatusChangeActivityWhenStatusChanges`, `shouldSkipStatusChangeActivityWhenStatusIsUnchanged`, `shouldRejectStatusChangeWhenUserCannotUpdateLead`, `shouldRejectStatusUpdateWhenSalespersonRequestsManualStatusChange`, `shouldAllowStatusUpdateWhenManagerOrAdminRequestsManualStatusChange` |
+| FR-010 Lead Closure Requests | Sales requests closure with required reason; managers/admins see pending queue, approve/reject, and only approval changes official status with status-change audit evidence | Sales, Manager, Admin | `POST /api/v1/leads/{leadId}/closure-requests`, `PATCH /api/v1/leads/{leadId}/closure-requests/{requestId}`, `GET /api/v1/leads?closurePending=true` | `givenAssignedLeadWhenSalespersonRequestsClosureThenPendingRequestIsVisibleToManager`, `givenPendingClosureRequestWhenManagerApprovesThenLeadStatusIsClosed`, `givenPendingClosureRequestWhenManagerRejectsThenLeadStatusIsUnchanged`, `givenPendingClosureRequestWhenDashboardFilteredThenLeadIsReturned`, `givenSalespersonRequestsClosureForClosedLeadThenConflictReturned`, `givenDuplicateClosureRequestWhenSubmittedThenConflictReturned`, `shouldCreatePendingClosureRequestWhenSalespersonRequestsClosedStatus`, `shouldRejectClosureRequestWhenLeadAlreadyHasPendingRequest`, `shouldApproveClosureRequestWhenManagerApproves`, `shouldRejectClosureRequestWhenManagerRejects`, `shouldNotifyManagersWhenClosureRequested`, `shouldNotifyRequesterWhenClosureDecided`, `shouldRenderRequestCloseForSalesperson`, `shouldNotRenderManualStatusChangeForSalesperson`, `shouldRenderPendingClosureCardForManager`, `shouldCallApproveClosureRequestWhenManagerApproves`, `shouldCallRejectClosureRequestWhenManagerRejects`, `shouldFilterDashboardWhenPendingClosureSummaryClicked` |
 | FR-007 Email And Password Login | Active staff signs in, invalid credentials are rejected, website integration cannot sign in, session writes require CSRF | Staff, Website Integration | `/api/v1/auth/*` | `givenValidCredentialsWhenLoginThenSessionCanAccessCurrentUser`, `givenInvalidCredentialsWhenLoginThenUnauthorizedReturned`, `givenSessionCookieWhenMutatingLeadWithoutCsrfThenForbiddenReturned`, `givenSessionCookieAndCsrfWhenMutatingLeadThenRequestSucceeds`, `shouldAuthenticateStaffUserWhenCredentialsAreValid`, `shouldRejectLoginWhenPasswordIsInvalid`, `shouldRejectWebsiteIntegrationLoginWhenCredentialsAreValid` |
 | FR-008 Admin Staff Account Creation | Admin creates sales/manager accounts; sales users cannot create users; duplicate and disallowed role requests fail | Admin, Sales | `POST /api/v1/users` | `givenAdminSessionWhenCreatingSalesUserThenUserCanLogin`, `givenSalesSessionWhenCreatingUserThenForbiddenReturned`, `shouldCreateSalesUserWhenAdminRequestsValidStaffAccount`, `shouldRejectStaffCreationWhenRoleIsNotAllowed`, `shouldRejectStaffCreationWhenEmailAlreadyExists` |
 | FR-009 Persistent Lead Status Notifications | Status changes create persisted unread rows for eligible staff; read actions set retention fields; owner checks prevent cross-user updates; cleanup deletes expired read rows | Sales, Manager, Admin | `GET /api/v1/notifications`, `PATCH /api/v1/notifications/{notificationId}/read`, `PATCH /api/v1/notifications/read-all`, `GET /api/v1/notifications/stream` | `givenEligibleOfflineUserWhenStatusChangesThenUnreadNotificationIsPersisted`, `givenNotificationOwnerWhenMarkReadThenReadAtAndExpiresAtAreReturned`, `givenDifferentUserWhenMarkReadThenNotificationIsNotModified`, `givenUnreadNotificationsWhenMarkAllReadThenUnreadCountIsZero`, `givenReadNotificationOlderThanThirtyDaysWhenCleanupRunsThenNotificationIsDeleted`, `shouldCreateUnreadNotificationsForEligibleUsersWhenStatusChanges`, `shouldExcludeActorWhenStatusChanges`, `shouldSetReadAtAndExpiresAtWhenNotificationIsMarkedRead`, `shouldMarkAllUnreadNotificationsReadWhenUserRequestsBulkRead`, `shouldDeleteReadNotificationsWhenRetentionWindowHasExpired` |
@@ -83,11 +84,15 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 3. Sales follow-up
    - Given Bob uses `Authorization: Bearer user:20000000-0000-0000-0000-000000000002`, when he fetches detail, posts an `EMAIL` activity with `nextFollowUpAt`, filters `GET /api/v1/leads?followUpDue=true`, and later completes the follow-up by logging a call with `completedFollowUpId`, then detail shows Bob's active assignment, status automatically moved from `NEW` to `CONTACTED`, a `STATUS_CHANGE` audit row, open/completed follow-up task state, and the activities in the timeline.
 
-4. Persistent notifications
+4. Closure request and manager review
+   - Given Bob wants to close the lead, when he submits `POST /api/v1/leads/{leadId}/closure-requests` with `CLOSED_WON` or `CLOSED_LOST` and a reason, then the official lead status is unchanged and Mia sees the pending request in dashboard summary, `closurePending=true` inbox filter, lead detail, and notifications.
+   - Given Mia approves the request, when the review endpoint completes, then the request is `APPROVED`, the lead status becomes the requested closed status, and the timeline contains a `STATUS_CHANGE` activity. Given Mia rejects instead, then the request is `REJECTED` and the lead status is unchanged.
+
+5. Persistent notifications
    - Given an eligible manager was offline when Bob's contact activity changed status, when the manager calls `GET /api/v1/notifications?unreadOnly=false&page=0&limit=20`, then the unread notification appears with customer, vehicle, actor, and status transition payload.
    - Given the manager marks one notification read or marks all read, when the read endpoint succeeds, then unread count is zero and read rows have `readAt` and `expiresAt`.
 
-5. RBAC and validation failures
+6. RBAC and validation failures
    - Given Eve from another dealership requests a North dealership lead, when she calls lead detail, then the response is `403` and includes `requestId`.
    - Given a salesperson attempts assignment or manual status update, or a manager assigns to a non-sales user, when the API handles the request, then the response is `403` or `400` respectively with `requestId`.
    - Given invalid JSON enum values or invalid query enum values are submitted, when the API rejects them, then it returns the documented `ApiError` shape with `requestId`.
@@ -134,6 +139,29 @@ flowchart TD
     OldActivity --> NewPolicy --> AutoContact
     NewPolicy --> NoteNoChange
     ManagerPatch --> UiRoleGate
+
+    classDef removed fill:#ffd6d6,stroke:#b42318,color:#7a271a
+    classDef added fill:#dff7df,stroke:#027a48,color:#054f31
+    classDef modified fill:#fff3cd,stroke:#b54708,color:#7a2e0e
+```
+
+## Sales Closure Request Review Diagram
+
+```mermaid
+flowchart LR
+    Sales["Sales requests CLOSED_WON/CLOSED_LOST"]:::added
+    Request["New: lead_closure_requests PENDING"]:::added
+    Queue["New: manager pending-closure queue"]:::added
+    Approve["Modified: approval changes official status and appends STATUS_CHANGE"]:::modified
+    Reject["Added: rejection leaves official status unchanged"]:::added
+    OldNote["Previous: manager inferred closure from notes"]:::removed
+    ManualClose["Modified: manual manager close resolves pending request"]:::modified
+
+    OldNote --> Queue
+    Sales --> Request --> Queue
+    Queue --> Approve
+    Queue --> Reject
+    ManualClose --> Request
 
     classDef removed fill:#ffd6d6,stroke:#b42318,color:#7a271a
     classDef added fill:#dff7df,stroke:#027a48,color:#054f31

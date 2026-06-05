@@ -68,10 +68,14 @@ export function LeadDashboard({
   const canAssign =
     effectiveCurrentUser.role === 'MANAGER' || effectiveCurrentUser.role === 'ADMIN'
   const canUpdateStatus = canAssign
+  const canReviewClosure = canAssign
+  const canRequestClosure = effectiveCurrentUser.role === 'SALES'
   const isAnyMutationPending =
     mutations.updateStatus.isPending ||
     mutations.assign.isPending ||
     mutations.activity.isPending ||
+    mutations.requestClosure.isPending ||
+    mutations.reviewClosure.isPending ||
     mutations.create.isPending
   const openLeadDetail = (leadId: string) => {
     onSelectedLeadChange(leadId)
@@ -80,6 +84,13 @@ export function LeadDashboard({
   const showDueFollowUps = () => onFiltersChange((current) => ({
     ...current,
     followUpDue: true,
+    closurePending: undefined,
+    page: 0,
+  }))
+  const showPendingClosureRequests = () => onFiltersChange((current) => ({
+    ...current,
+    closurePending: true,
+    followUpDue: undefined,
     page: 0,
   }))
   const handleDetailSheetOpenChange = (isOpen: boolean) => {
@@ -135,6 +146,7 @@ export function LeadDashboard({
         summary={dashboard.summary.data}
         isLoading={dashboard.summary.isLoading}
         onFollowUpsDueClick={showDueFollowUps}
+        onClosureRequestsPendingClick={showPendingClosureRequests}
       />
 
       <section className="flex min-w-0 flex-col gap-0">
@@ -196,6 +208,8 @@ export function LeadDashboard({
               referenceData={dashboard.referenceData.data}
               canAssign={canAssign}
               canUpdateStatus={canUpdateStatus}
+              canRequestClosure={canRequestClosure}
+              canReviewClosure={canReviewClosure}
               isBusy={isAnyMutationPending}
               className="overflow-visible rounded-none py-0 ring-0 [&_[data-slot=card-header]]:pr-12"
               onStatusChange={(leadId, status: LeadStatus, reason?: string) =>
@@ -205,6 +219,12 @@ export function LeadDashboard({
                 mutations.assign.mutate({ leadId, assignedToUserId })
               }
               onLogActivity={(leadId, request) => mutations.activity.mutate({ leadId, request })}
+              onRequestClosure={(leadId, request) =>
+                mutations.requestClosure.mutate({ leadId, request })
+              }
+              onReviewClosure={(leadId, requestId, request) =>
+                mutations.reviewClosure.mutate({ leadId, requestId, request })
+              }
             />
           )}
         </SheetContent>

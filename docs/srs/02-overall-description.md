@@ -11,8 +11,8 @@ The backend owns authentication, authorization, persistence, validation, and aud
 | Actor | Description |
 |---|---|
 | Website Integration | Creates website-originated leads through the lead creation API. |
-| Salesperson | Works assigned leads, reads details, logs activities, and updates status for assigned leads. |
-| Manager | Sees dealership leads, assigns/reassigns work, logs activities, and updates status. |
+| Salesperson | Works assigned leads, reads details, logs activities, schedules/completes follow-ups, and requests lead closure for manager review. |
+| Manager | Sees dealership leads, assigns/reassigns work, logs activities, manually updates status, and reviews salesperson closure requests. |
 | Admin | Has manager-level lead permissions and can create `SALES` and `MANAGER` staff accounts for the dealership. |
 
 ## Operating Environment

@@ -145,6 +145,7 @@ export const leadSummary: LeadSummaryResponse = {
   },
   lastActivity: initialActivity,
   nextOpenFollowUp: initialFollowUp,
+  pendingClosureRequest: null,
   nextFollowUpAt: initialActivity.nextFollowUpAt ?? null,
   receivedAt: '2026-05-29T08:00:00Z',
   createdAt: '2026-05-29T08:00:00Z',
@@ -173,6 +174,7 @@ export const summary: DashboardSummaryResponse = {
   contactedLeads: 1,
   unassignedLeads: 1,
   followUpsDue: 0,
+  closureRequestsPending: 0,
 }
 
 export const statusNotification: LeadNotificationResponse = {

@@ -2,23 +2,29 @@ package com.keyloop.leads.lead.api;
 
 import com.keyloop.leads.lead.api.LeadApiDtos.ApiEnvelope;
 import com.keyloop.leads.lead.api.LeadApiDtos.AssignLeadRequest;
+import com.keyloop.leads.lead.api.LeadApiDtos.CreateLeadClosureRequestRequest;
 import com.keyloop.leads.lead.api.LeadApiDtos.CreateLeadActivityRequest;
 import com.keyloop.leads.lead.api.LeadApiDtos.CreateLeadRequest;
+import com.keyloop.leads.lead.api.LeadApiDtos.ReviewLeadClosureRequestRequest;
 import com.keyloop.leads.lead.api.LeadApiDtos.UpdateLeadStatusRequest;
 import com.keyloop.leads.lead.application.contract.LeadContracts.AssignLeadCommand;
 import com.keyloop.leads.lead.application.contract.LeadContracts.CreateLeadActivityCommand;
+import com.keyloop.leads.lead.application.contract.LeadContracts.CreateLeadClosureRequestCommand;
 import com.keyloop.leads.lead.application.contract.LeadContracts.CreateLeadCommand;
 import com.keyloop.leads.lead.application.contract.LeadContracts.CustomerCommand;
 import com.keyloop.leads.lead.application.contract.LeadContracts.DashboardSummaryResponse;
 import com.keyloop.leads.lead.application.contract.LeadContracts.LeadActivityResponse;
 import com.keyloop.leads.lead.application.contract.LeadContracts.LeadAssignmentResponse;
+import com.keyloop.leads.lead.application.contract.LeadContracts.LeadClosureRequestResponse;
 import com.keyloop.leads.lead.application.contract.LeadContracts.LeadDetailResponse;
 import com.keyloop.leads.lead.application.contract.LeadContracts.LeadSummaryResponse;
 import com.keyloop.leads.lead.application.contract.LeadContracts.PagedResponse;
+import com.keyloop.leads.lead.application.contract.LeadContracts.ReviewLeadClosureRequestCommand;
 import com.keyloop.leads.lead.application.contract.LeadContracts.UpdateLeadStatusCommand;
 import com.keyloop.leads.lead.application.contract.LeadContracts.VehicleCommand;
 import com.keyloop.leads.lead.application.LeadActivityService;
 import com.keyloop.leads.lead.application.LeadAssignmentService;
+import com.keyloop.leads.lead.application.LeadClosureRequestService;
 import com.keyloop.leads.lead.application.LeadRealtimeService;
 import com.keyloop.leads.lead.application.LeadService;
 import com.keyloop.leads.lead.application.port.OnlineLeadEventPort.LeadEventSubscription;
@@ -47,17 +53,20 @@ public class LeadController {
     private final LeadService leadService;
     private final LeadActivityService leadActivityService;
     private final LeadAssignmentService leadAssignmentService;
+    private final LeadClosureRequestService leadClosureRequestService;
     private final LeadRealtimeService leadRealtimeService;
 
     public LeadController(
         LeadService leadService,
         LeadActivityService leadActivityService,
         LeadAssignmentService leadAssignmentService,
+        LeadClosureRequestService leadClosureRequestService,
         LeadRealtimeService leadRealtimeService
     ) {
         this.leadService = leadService;
         this.leadActivityService = leadActivityService;
         this.leadAssignmentService = leadAssignmentService;
+        this.leadClosureRequestService = leadClosureRequestService;
         this.leadRealtimeService = leadRealtimeService;
     }
 
@@ -69,6 +78,7 @@ public class LeadController {
         @RequestParam(required = false) UUID campaignId,
         @RequestParam(required = false) UUID assignedUserId,
         @RequestParam(defaultValue = "false") boolean followUpDue,
+        @RequestParam(defaultValue = "false") boolean closurePending,
         @RequestParam(name = "q", required = false) String search,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "20") int limit
@@ -80,6 +90,7 @@ public class LeadController {
             campaignId,
             assignedUserId,
             followUpDue,
+            closurePending,
             search,
             page,
             limit
@@ -168,6 +179,34 @@ public class LeadController {
         @Valid @RequestBody CreateLeadActivityRequest request
     ) {
         return ApiEnvelope.ok(leadActivityService.logActivity(authentication, leadId, toCommand(request)));
+    }
+
+    @PostMapping("/{leadId}/closure-requests")
+    public ApiEnvelope<LeadClosureRequestResponse> requestClosure(
+        Authentication authentication,
+        @PathVariable UUID leadId,
+        @Valid @RequestBody CreateLeadClosureRequestRequest request
+    ) {
+        return ApiEnvelope.ok(leadClosureRequestService.requestClosure(
+            authentication,
+            leadId,
+            new CreateLeadClosureRequestCommand(request.requestedStatus(), request.reason())
+        ));
+    }
+
+    @PatchMapping("/{leadId}/closure-requests/{requestId}")
+    public ApiEnvelope<LeadDetailResponse> reviewClosureRequest(
+        Authentication authentication,
+        @PathVariable UUID leadId,
+        @PathVariable UUID requestId,
+        @Valid @RequestBody ReviewLeadClosureRequestRequest request
+    ) {
+        return ApiEnvelope.ok(leadClosureRequestService.reviewClosureRequest(
+            authentication,
+            leadId,
+            requestId,
+            new ReviewLeadClosureRequestCommand(request.decision(), request.reviewerNote())
+        ));
     }
 
     private CreateLeadCommand toCommand(CreateLeadRequest request) {

@@ -567,6 +567,133 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void givenAssignedLeadWhenSalespersonRequestsClosureThenPendingRequestIsVisibleToManager() throws Exception {
+        String leadId = createAssignedLead("closure.visible@example.com", ALICE);
+
+        mockMvc.perform(post("/api/v1/leads/{leadId}/closure-requests", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "requestedStatus": "CLOSED_LOST",
+                      "reason": "Customer bought elsewhere."
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.leadId").value(leadId))
+            .andExpect(jsonPath("$.data.requestedStatus").value("CLOSED_LOST"))
+            .andExpect(jsonPath("$.data.reason").value("Customer bought elsewhere."))
+            .andExpect(jsonPath("$.data.status").value("PENDING"))
+            .andExpect(jsonPath("$.data.requestedByUserId").value(ALICE));
+
+        mockMvc.perform(get("/api/v1/leads/{leadId}", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("NEW"))
+            .andExpect(jsonPath("$.data.pendingClosureRequest.requestedStatus").value("CLOSED_LOST"))
+            .andExpect(jsonPath("$.data.pendingClosureRequest.reason").value("Customer bought elsewhere."))
+            .andExpect(jsonPath("$.data.pendingClosureRequest.requestedByDisplayName").value("Alice Sales"))
+            .andExpect(jsonPath("$.data.pendingClosureRequest.status").value("PENDING"))
+            .andExpect(jsonPath("$.data.pendingClosureRequest.createdAt").exists());
+    }
+
+    @Test
+    void givenPendingClosureRequestWhenManagerApprovesThenLeadStatusIsClosed() throws Exception {
+        String leadId = createAssignedLead("closure.approve@example.com", ALICE);
+        String requestId = requestClosure(leadId, ALICE, "CLOSED_WON", "Customer signed purchase agreement.");
+
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/closure-requests/{requestId}", leadId, requestId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "decision": "APPROVE",
+                      "reviewerNote": "Signed order verified."
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("CLOSED_WON"))
+            .andExpect(jsonPath("$.data.pendingClosureRequest").doesNotExist())
+            .andExpect(jsonPath("$.data.activities[*].type", hasItem("STATUS_CHANGE")))
+            .andExpect(jsonPath("$.data.activities[*].summary", hasItem("Status changed from NEW to CLOSED_WON")))
+            .andExpect(jsonPath("$.data.activities[*].previousStatus", hasItem("NEW")))
+            .andExpect(jsonPath("$.data.activities[*].newStatus", hasItem("CLOSED_WON")));
+    }
+
+    @Test
+    void givenPendingClosureRequestWhenManagerRejectsThenLeadStatusIsUnchanged() throws Exception {
+        String leadId = createAssignedLead("closure.reject@example.com", ALICE);
+        String requestId = requestClosure(leadId, ALICE, "CLOSED_LOST", "Customer has gone quiet.");
+
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/closure-requests/{requestId}", leadId, requestId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "decision": "REJECT",
+                      "reviewerNote": "Try one more call before closing."
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("NEW"))
+            .andExpect(jsonPath("$.data.pendingClosureRequest").doesNotExist())
+            .andExpect(jsonPath("$.data.activities[*].type", not(hasItem("STATUS_CHANGE"))));
+    }
+
+    @Test
+    void givenPendingClosureRequestWhenDashboardFilteredThenLeadIsReturned() throws Exception {
+        String leadId = createAssignedLead("closure.filter@example.com", ALICE);
+        requestClosure(leadId, ALICE, "CLOSED_LOST", "Customer bought elsewhere.");
+
+        mockMvc.perform(get("/api/v1/leads")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .param("closurePending", "true"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.totalItems").value(1))
+            .andExpect(jsonPath("$.data.items[*].id", contains(leadId)))
+            .andExpect(jsonPath("$.data.items[0].pendingClosureRequest.status").value("PENDING"));
+
+        mockMvc.perform(get("/api/v1/leads/dashboard-summary")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.closureRequestsPending").value(1));
+    }
+
+    @Test
+    void givenSalespersonRequestsClosureForClosedLeadThenConflictReturned() throws Exception {
+        String leadId = createAssignedLead("closure.closed@example.com", ALICE);
+        updateLeadStatus(leadId, MIA_MANAGER, "CLOSED_WON").andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/leads/{leadId}/closure-requests", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "requestedStatus": "CLOSED_LOST",
+                      "reason": "Customer later said no."
+                    }
+                    """))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
+    void givenDuplicateClosureRequestWhenSubmittedThenConflictReturned() throws Exception {
+        String leadId = createAssignedLead("closure.duplicate@example.com", ALICE);
+        requestClosure(leadId, ALICE, "CLOSED_LOST", "Customer bought elsewhere.");
+
+        mockMvc.perform(post("/api/v1/leads/{leadId}/closure-requests", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "requestedStatus": "CLOSED_WON",
+                      "reason": "Duplicate request should not be accepted."
+                    }
+                    """))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
     void givenSameStatusWhenStatusUpdateRunsThenNoDuplicateStatusActivityIsCreated() throws Exception {
         MvcResult result = mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_BOB)
                 .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
@@ -1414,6 +1541,59 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
                   "status": "%s"
                 }
                 """.formatted(requestedStatus)));
+    }
+
+    private String createAssignedLead(String email, String assignedToUserId) throws Exception {
+        MvcResult createResult = mockMvc.perform(post("/api/v1/leads")
+                .header(HttpHeaders.AUTHORIZATION, bearer(WEBSITE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "customer": {
+                        "firstName": "Closure",
+                        "lastName": "Candidate",
+                        "email": "%s",
+                        "phone": "+447700900123"
+                      },
+                      "vehicle": {
+                        "make": "BMW",
+                        "model": "i4",
+                        "modelYear": 2026
+                      },
+                      "sourceCode": "WEB"
+                    }
+                    """.formatted(email)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("NEW"))
+            .andReturn();
+        String leadId = JsonPath.read(createResult.getResponse().getContentAsString(), "$.data.id");
+
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/assignment", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "assignedToUserId": "%s"
+                    }
+                    """.formatted(assignedToUserId)))
+            .andExpect(status().isOk());
+        return leadId;
+    }
+
+    private String requestClosure(String leadId, String userId, String requestedStatus, String reason) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/leads/{leadId}/closure-requests", leadId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(userId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "requestedStatus": "%s",
+                      "reason": "%s"
+                    }
+                    """.formatted(requestedStatus, reason)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("PENDING"))
+            .andReturn();
+        return JsonPath.read(result.getResponse().getContentAsString(), "$.data.id");
     }
 
     private void resetSeedLeadStatus(String leadId, String status) {

@@ -85,7 +85,14 @@ export function LeadTable({
                       <TableCell>{vehicleName(lead.vehicle.make, lead.vehicle.model, lead.vehicle.modelYear)}</TableCell>
                       <TableCell>{lead.source.name}</TableCell>
                       <TableCell>
-                        <StatusBadge status={lead.status} />
+                        <div className="flex flex-col items-start gap-1">
+                          <StatusBadge status={lead.status} />
+                          {lead.pendingClosureRequest && (
+                            <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs text-amber-800">
+                              Pending Closure
+                            </span>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell>
                         <PriorityBadge priority={lead.priority} />
@@ -263,6 +270,11 @@ function MobileLeadCard({ lead, isSelected, onSelectLead, onViewLead }: MobileLe
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge status={lead.status} />
         <PriorityBadge priority={lead.priority} />
+        {lead.pendingClosureRequest && (
+          <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs text-amber-800">
+            Pending Closure
+          </span>
+        )}
       </div>
 
       <ViewDetailsButton leadName={leadName} leadId={lead.id} onViewLead={onViewLead} />

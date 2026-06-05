@@ -25,7 +25,7 @@ export function LeadFiltersBar({
 
   return (
     <div className="flex flex-col gap-3 border-b p-4">
-      <div className="grid gap-3 md:grid-cols-4 xl:grid-cols-[repeat(4,minmax(130px,1fr))_minmax(220px,1.4fr)_minmax(150px,0.8fr)_auto]">
+      <div className="grid gap-3 md:grid-cols-4 xl:grid-cols-[repeat(4,minmax(130px,1fr))_minmax(220px,1.4fr)_minmax(150px,0.8fr)_minmax(170px,0.9fr)_auto]">
         <OptionSelect
           label="Status"
           value={filters.status}
@@ -81,6 +81,13 @@ export function LeadFiltersBar({
           />
           <span>Due follow-ups</span>
         </label>
+        <label className="flex min-h-14 items-end gap-2 rounded-lg border bg-card px-3 py-2 text-sm">
+          <Checkbox
+            checked={Boolean(filters.closurePending)}
+            onClick={() => update({ closurePending: filters.closurePending ? undefined : true })}
+          />
+          <span>Pending closure</span>
+        </label>
         <div className="flex items-end">
           <Button
             className="w-full"
@@ -94,8 +101,18 @@ export function LeadFiltersBar({
         </div>
       </div>
       <div className="text-xs text-muted-foreground">
-        Showing {filters.followUpDue ? 'due follow-up' : labelize(filters.status ?? 'all')} leads for the selected persona.
+        Showing {activeFilterLabel(filters)} leads for the selected persona.
       </div>
     </div>
   )
+}
+
+function activeFilterLabel(filters: LeadFilters) {
+  if (filters.closurePending) {
+    return 'pending closure'
+  }
+  if (filters.followUpDue) {
+    return 'due follow-up'
+  }
+  return labelize(filters.status ?? 'all')
 }
