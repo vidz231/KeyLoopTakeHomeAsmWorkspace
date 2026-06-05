@@ -49,7 +49,10 @@ public final class LeadApiDtos {
     ) {
     }
 
-    public record UpdateLeadStatusRequest(@NotNull LeadStatus status) {
+    public record UpdateLeadStatusRequest(
+        @NotNull LeadStatus status,
+        @Size(max = 2000) String reason
+    ) {
     }
 
     public record AssignLeadRequest(@NotNull UUID assignedToUserId) {

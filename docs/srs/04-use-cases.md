@@ -90,8 +90,8 @@ flowchart LR
 | Goal | Move a lead through the sales pipeline status values. |
 | Trigger | Actor calls `PATCH /api/v1/leads/{leadId}/status`. |
 | Preconditions | Caller is authenticated and active; lead exists; caller has status update permission for the lead; requested status is a valid `LeadStatus`. |
-| Main success flow | API validates the status, checks access, updates the lead status, touches `updated_at`, and returns the updated `LeadDetailResponse`. |
-| Postconditions | Lead status and `updated_at` reflect the change. |
+| Main success flow | API validates the status, checks access, updates the lead status, touches `updated_at`, creates a `STATUS_CHANGE` activity with previous/new status and optional reason, publishes realtime lead changes, creates persisted notifications for eligible staff, and returns the updated `LeadDetailResponse`. |
+| Postconditions | Lead status, `updated_at`, activity timeline, and notification state reflect the change. |
 | Failure paths | Invalid status returns `400`; unknown lead returns `404`; salesperson outside assignment or dealership returns `403`. |
 
 ## View Lead Status Notifications

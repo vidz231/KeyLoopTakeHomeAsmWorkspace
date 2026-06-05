@@ -161,8 +161,8 @@ export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDas
               canAssign={canAssign}
               isBusy={isAnyMutationPending}
               className="overflow-visible rounded-none py-0 ring-0 [&_[data-slot=card-header]]:pr-12"
-              onStatusChange={(leadId, status: LeadStatus) =>
-                mutations.updateStatus.mutate({ leadId, status })
+              onStatusChange={(leadId, status: LeadStatus, reason?: string) =>
+                mutations.updateStatus.mutate({ leadId, request: { status, reason } })
               }
               onAssign={(leadId, assignedToUserId) =>
                 mutations.assign.mutate({ leadId, assignedToUserId })

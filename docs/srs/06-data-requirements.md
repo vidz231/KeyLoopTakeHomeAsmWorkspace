@@ -18,7 +18,7 @@ The service uses a normalized dealership-scoped CRM model.
 - `campaigns` stores marketing attribution.
 - `leads` stores the core sales lead.
 - `lead_assignments` stores assignment history.
-- `lead_activities` stores follow-up timeline events.
+- `lead_activities` stores follow-up timeline events and automatic `STATUS_CHANGE` audit rows with previous and new status metadata.
 - `notifications` stores persistent lead status notifications with read/unread state and JSONB display payloads.
 
 ## Schema Governance

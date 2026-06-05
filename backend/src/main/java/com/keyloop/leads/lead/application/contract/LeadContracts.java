@@ -53,7 +53,7 @@ public final class LeadContracts {
     ) {
     }
 
-    public record UpdateLeadStatusCommand(LeadStatus status) {
+    public record UpdateLeadStatusCommand(LeadStatus status, String reason) {
     }
 
     public record AssignLeadCommand(UUID assignedToUserId) {
@@ -175,6 +175,8 @@ public final class LeadContracts {
         String notes,
         Instant occurredAt,
         Instant nextFollowUpAt,
+        LeadStatus previousStatus,
+        LeadStatus newStatus,
         Instant createdAt
     ) {
     }
@@ -188,6 +190,8 @@ public final class LeadContracts {
         LeadSourceResponse source,
         CampaignResponse campaign,
         LeadAssignmentResponse activeAssignment,
+        LeadActivityResponse lastActivity,
+        Instant nextFollowUpAt,
         Instant receivedAt,
         Instant createdAt,
         Instant updatedAt
@@ -203,6 +207,8 @@ public final class LeadContracts {
         LeadSourceResponse source,
         CampaignResponse campaign,
         LeadAssignmentResponse activeAssignment,
+        LeadActivityResponse lastActivity,
+        Instant nextFollowUpAt,
         String inquiryMessage,
         Instant receivedAt,
         Instant createdAt,

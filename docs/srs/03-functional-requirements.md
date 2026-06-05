@@ -29,6 +29,7 @@ Acceptance criteria:
 - Given an authorized user submits a valid activity, when `POST /api/v1/leads/{leadId}/activities` is called, then a new activity is persisted with actor, type, summary, notes, timestamps, and optional next follow-up date.
 - Given an invalid activity type or blank summary is submitted, when validation runs, then the API returns `400` with a validation error and `requestId`.
 - Given the activity is created, when the lead detail is fetched, then the activity appears in chronological order.
+- Given a lead status changes, when the lead detail is fetched, then the timeline includes a `STATUS_CHANGE` activity with actor, previous status, new status, and optional reason.
 
 ## FR-004 Lead Assignment And Reassignment
 
@@ -56,7 +57,8 @@ The system shall allow authorized users to update lead status at `PATCH /api/v1/
 
 Acceptance criteria:
 
-- Given a user can update the lead, when a valid status is submitted, then the lead status changes and `updated_at` is touched.
+- Given a user can update the lead, when a valid status is submitted, then the lead status changes, `updated_at` is touched, and a `STATUS_CHANGE` activity is appended.
+- Given the submitted status is the current status, when the update runs, then no duplicate status-change activity is created.
 - Given the submitted status is invalid or missing, when validation runs, then the API returns `400`.
 - Given the user is not authorized for the lead, when authorization runs, then the API returns `403`.
 

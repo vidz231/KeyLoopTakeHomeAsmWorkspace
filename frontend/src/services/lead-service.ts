@@ -6,9 +6,9 @@ import type {
   LeadAssignmentResponse,
   LeadDetailResponse,
   LeadFilters,
-  LeadStatus,
   LeadSummaryResponse,
   PagedResponse,
+  UpdateLeadStatusRequest,
 } from '@/features/leads/types'
 
 export function fetchDashboardSummary() {
@@ -37,10 +37,13 @@ export function fetchLeadDetail(leadId: string) {
   return apiRequest<LeadDetailResponse>(`/api/v1/leads/${leadId}`)
 }
 
-export function updateLeadStatus(leadId: string, status: LeadStatus) {
+export function updateLeadStatus(leadId: string, request: UpdateLeadStatusRequest) {
   return apiRequest<LeadDetailResponse>(`/api/v1/leads/${leadId}/status`, {
     method: 'PATCH',
-    body: { status },
+    body: {
+      status: request.status,
+      reason: request.reason?.trim() || undefined,
+    },
   })
 }
 
