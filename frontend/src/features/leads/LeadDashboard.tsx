@@ -16,6 +16,7 @@ import { LeadDetailPanel } from './components/LeadDetailPanel'
 import { LeadFiltersBar } from './components/LeadFiltersBar'
 import { LeadTable } from './components/LeadTable'
 import { SummaryCards } from './components/SummaryCards'
+import { DEFAULT_LEAD_FILTERS } from './lead-filter-utils'
 import { useLeadDashboard, useLeadDetail, useLeadMutations, useLeadNotifications } from './hooks/useLeadDashboard'
 import { useLeadRealtime } from './hooks/useLeadRealtime'
 
@@ -57,6 +58,7 @@ export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDas
     setDetailLeadId(leadId)
     setIsDetailSheetOpen(true)
   }
+  const clearFilters = () => onFiltersChange(DEFAULT_LEAD_FILTERS)
 
   if (dashboard.leads.isError || dashboard.referenceData.isError || dashboard.summary.isError) {
     return (
@@ -109,6 +111,7 @@ export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDas
             filters={filters}
             referenceData={dashboard.referenceData.data}
             onChange={onFiltersChange}
+            onClearFilters={clearFilters}
           />
           {dashboard.leads.isLoading ? (
             <div className="flex flex-col gap-3 p-4">
@@ -122,6 +125,7 @@ export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDas
               selectedLeadId={visibleSelectedLeadId}
               onSelectLead={setSelectedLeadId}
               onViewLead={openLeadDetail}
+              onClearFilters={clearFilters}
               filters={filters}
               onPageChange={(page) => onFiltersChange((current) => ({ ...current, page }))}
             />
@@ -130,7 +134,7 @@ export function LeadDashboard({ currentUser, filters, onFiltersChange }: LeadDas
       </section>
 
       <Sheet open={isDetailSheetOpen} onOpenChange={setIsDetailSheetOpen}>
-        <SheetContent className="p-0">
+        <SheetContent className="max-w-full p-0 sm:max-w-xl">
           <SheetHeader className="sr-only">
             <SheetTitle>Lead detail</SheetTitle>
             <SheetDescription>

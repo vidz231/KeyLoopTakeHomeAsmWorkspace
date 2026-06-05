@@ -199,7 +199,7 @@ export function LeadDetailPanel({
         </section>
 
         <section className="grid gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1">
+          <label className="flex min-w-0 flex-col gap-1">
             <span className="text-xs text-muted-foreground">Status</span>
             <Select
               value={selectedStatus}
@@ -222,7 +222,7 @@ export function LeadDetailPanel({
               </SelectContent>
             </Select>
           </label>
-          <label className="flex flex-col gap-1">
+          <label className="flex min-w-0 flex-col gap-1">
             <span className="text-xs text-muted-foreground">Assign To</span>
             <Select
               value={activeAssignee ?? ''}
@@ -262,7 +262,7 @@ export function LeadDetailPanel({
               </span>
             )}
             <Button
-              className="self-end"
+              className="w-full sm:self-end sm:w-auto"
               disabled={isBusy || selectedStatus === lead.status}
               onClick={submitStatus}
             >
@@ -338,7 +338,7 @@ export function LeadDetailPanel({
               placeholder="Optional details"
             />
           </div>
-          <Button className="self-end" disabled={isBusy} onClick={submitActivity}>
+          <Button className="w-full sm:self-end sm:w-auto" disabled={isBusy} onClick={submitActivity}>
             Log Activity
           </Button>
         </section>

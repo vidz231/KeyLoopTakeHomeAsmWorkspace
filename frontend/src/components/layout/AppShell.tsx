@@ -1,18 +1,12 @@
 import {
-  CalendarDaysIcon,
-  CirclePlusIcon,
   InboxIcon,
-  LayoutDashboardIcon,
   LogOutIcon,
-  MenuIcon,
   SearchIcon,
-  SettingsIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CreateStaffUserDialog } from '@/features/auth/CreateStaffUserDialog'
 import type { CurrentUserResponse } from '@/features/leads/types'
@@ -30,14 +24,6 @@ type AppShellProps = {
   }
   children: ReactNode
 }
-
-const navItems = [
-  { label: 'Inbox', icon: InboxIcon, active: true },
-  { label: 'Pipeline', icon: LayoutDashboardIcon, active: false },
-  { label: 'Follow-ups', icon: CalendarDaysIcon, active: false },
-  { label: 'Create Lead', icon: CirclePlusIcon, active: false },
-  { label: 'Settings', icon: SettingsIcon, active: false },
-]
 
 export function AppShell({
   currentUser,
@@ -59,37 +45,20 @@ export function AppShell({
             Keyloop <span className="font-normal text-white/75">Leads</span>
           </div>
         </div>
-        <nav className="flex flex-1 flex-col gap-1 px-3 py-4">
-          {navItems.map((item) => (
-            <button
-              key={item.label}
-              className={`flex h-10 items-center gap-3 rounded-md px-3 text-left text-sm transition ${
-                item.active
-                  ? 'bg-white/12 text-white shadow-sm ring-1 ring-white/10'
-                  : 'text-white/72 hover:bg-white/8 hover:text-white'
-              }`}
-              type="button"
-            >
-              <item.icon className="size-4" />
-              <span>{item.label}</span>
-            </button>
-          ))}
+        <nav className="flex flex-1 flex-col gap-1 px-3 py-4" aria-label="Primary">
+          <div
+            aria-current="page"
+            className="flex h-10 items-center gap-3 rounded-md bg-white/12 px-3 text-left text-sm text-white shadow-sm ring-1 ring-white/10"
+          >
+            <InboxIcon className="size-4" />
+            <span>Inbox</span>
+          </div>
         </nav>
-        <div className="px-3 py-4">
-          <Separator className="mb-4 bg-white/10" />
-          <Button className="w-full justify-start text-white hover:bg-white/8" variant="ghost">
-            <MenuIcon data-icon="inline-start" />
-            Collapse
-          </Button>
-        </div>
       </aside>
 
       <div className="min-h-screen lg:pl-56">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <Button className="lg:hidden" size="icon" variant="ghost" aria-label="Open menu">
-              <MenuIcon />
-            </Button>
             <div className="flex h-9 min-w-0 items-center gap-2 rounded-lg border bg-card px-2.5 text-sm">
               <Avatar className="size-6">
                 <AvatarFallback>{initials(displayName)}</AvatarFallback>

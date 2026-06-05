@@ -6,9 +6,16 @@ import {
   miaManager,
   notificationsPage,
   referenceData,
+  statusNotification,
   summary,
 } from '../../src/test/fixtures'
-import type { CurrentUserResponse, LeadDetailResponse, LeadSummaryResponse } from '../../src/features/leads/types'
+import type {
+  CurrentUserResponse,
+  LeadDetailResponse,
+  LeadNotificationResponse,
+  LeadSummaryResponse,
+  NotificationListResponse,
+} from '../../src/features/leads/types'
 
 test('givenAuthenticatedManagerWhenDashboardLoadsThenInboxRendersWithoutDetailSheet', async ({ page }) => {
   await installApiMocks(page)
@@ -17,13 +24,13 @@ test('givenAuthenticatedManagerWhenDashboardLoadsThenInboxRendersWithoutDetailSh
   await expect(page.getByRole('heading', { name: 'Lead Inbox' })).toBeVisible()
   await expect(page.getByText('Sam Taylor').first()).toBeVisible()
   await expect(page.getByText('2025 BMW i4').first()).toBeVisible()
-  await expect(page.getByText('Sent initial email')).toBeVisible()
-  await expect(page.getByText('Not scheduled')).toBeVisible()
+  await expect(page.getByRole('table').getByText('Sent initial email')).toBeVisible()
+  await expect(page.getByRole('table').getByText('Not scheduled')).toBeVisible()
   await expect(page.locator('[data-slot="sheet-content"]')).toHaveCount(0)
   await expect(page.getByText('Activity Timeline')).toHaveCount(0)
 })
 
-test('givenLeadViewDetailsClickedWhenDetailLoadsThenRightSheetShowsLeadDetail', async ({ page }) => {
+test('givenDesktopDashboardWhenViewDetailsClickedThenLeadDetailSheetOpens', async ({ page }) => {
   await installApiMocks(page)
   await page.goto('/')
 
@@ -99,6 +106,34 @@ test('givenAuthenticatedManagerWhenHeaderSearchEnteredThenInboxRequestsQueryAndS
   await expect(page.getByText('Jordan Morgan')).not.toBeVisible()
 })
 
+test('givenHeaderSearchHasNoMatchesWhenDashboardUpdatesThenEmptyStateAndClearFiltersAreShown', async ({ page }) => {
+  const api = await installApiMocks(page)
+  await page.goto('/')
+
+  await page.getByRole('textbox', { name: 'Search leads' }).fill('zzzz-no-match')
+
+  await expect.poll(() => latestLeadSearch(api)).toContain('q=zzzz-no-match&page=0&limit=10')
+  await expect(page.getByRole('heading', { name: 'No leads found' })).toBeVisible()
+  await expect(page.getByText('No leads match the current search or filters.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Clear filters' }).first()).toBeEnabled()
+})
+
+test('givenClearFiltersClickedWhenFiltersAreActiveThenLeadRowsReturn', async ({ page }) => {
+  const api = await installApiMocks(page)
+  await page.goto('/')
+
+  await page.getByRole('textbox', { name: 'Search leads' }).fill('zzzz-no-match')
+  await expect(page.getByRole('heading', { name: 'No leads found' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Clear filters' }).first().click()
+
+  await expect.poll(() => latestLeadSearch(api)).toContain('page=0&limit=10')
+  await expect.poll(() => latestLeadSearch(api)).not.toContain('q=')
+  await expect(page.getByRole('textbox', { name: 'Search leads' })).toHaveValue('')
+  await expect(page.getByText('Sam Taylor').first()).toBeVisible()
+  await expect(page.getByText('Jordan Morgan').first()).toBeVisible()
+})
+
 test('givenHeaderSearchClearedWhenInboxReloadsThenQueryIsRemovedAndUnfilteredLeadsReturn', async ({ page }) => {
   const api = await installApiMocks(page)
   await page.goto('/')
@@ -111,7 +146,32 @@ test('givenHeaderSearchClearedWhenInboxReloadsThenQueryIsRemovedAndUnfilteredLea
   await expect.poll(() => latestLeadSearch(api)).toContain('page=0&limit=10')
   await expect.poll(() => latestLeadSearch(api)).not.toContain('q=')
   await expect(page.getByText('Sam Taylor').first()).toBeVisible()
-  await expect(page.getByText('Jordan Morgan')).toBeVisible()
+  await expect(page.getByText('Jordan Morgan').first()).toBeVisible()
+})
+
+test('givenMobileViewportWhenDashboardLoadsThenNoDeadMenuControlIsShown', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await installApiMocks(page)
+  await page.goto('/')
+
+  await expect(page.getByRole('heading', { name: 'Lead Inbox' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Open menu' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Pipeline' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Follow-ups' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Settings' })).toHaveCount(0)
+})
+
+test('givenMobileViewportWhenViewDetailsClickedThenLeadDetailSheetOpens', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await installApiMocks(page)
+  await page.goto('/')
+
+  await expect(page.getByTestId('mobile-lead-list')).toBeVisible()
+  await page.getByRole('button', { name: 'View details for Sam Taylor' }).click()
+
+  await expect(page.getByRole('dialog', { name: 'Lead detail' })).toBeVisible()
+  await expect(page.getByText('Activity Timeline')).toBeVisible()
+  await expect(page.locator('[data-slot="sheet-content"]')).toBeVisible()
 })
 
 test('givenFilterBarSearchChangedWhenHeaderSearchVisibleThenBothInputsStaySynchronized', async ({ page }) => {
@@ -185,6 +245,7 @@ async function installApiMocks(
   await installRealtimeEventSource(page)
   let currentLead: LeadDetailResponse = leadDetail
   let currentLeads: LeadSummaryResponse[] = [leadDetail, jordanLead]
+  let currentNotifications: NotificationListResponse = notificationsPage
   let currentUser = options.loginUser ?? miaManager
   let isAuthenticated = !options.startUnauthenticated
   let createdUser: CurrentUserResponse | undefined
@@ -247,6 +308,34 @@ async function installApiMocks(
   })
   await page.route('**/api/v1/leads/dashboard-summary', async (route) => {
     await route.fulfill({ json: envelope(summary) })
+  })
+  await page.route(/\/api\/v1\/notifications(\?.*)?$/, async (route) => {
+    await route.fulfill({ json: envelope(currentNotifications) })
+  })
+  await page.route('**/api/v1/notifications/*/read', async (route) => {
+    const readNotification: LeadNotificationResponse = {
+      ...statusNotification,
+      readAt: new Date().toISOString(),
+    }
+    currentNotifications = {
+      ...notificationsPage,
+      items: [readNotification],
+      unreadCount: 0,
+    }
+    await route.fulfill({ json: envelope(readNotification) })
+  })
+  await page.route('**/api/v1/notifications/read-all', async (route) => {
+    currentNotifications = {
+      ...notificationsPage,
+      items: [
+        {
+          ...statusNotification,
+          readAt: new Date().toISOString(),
+        },
+      ],
+      unreadCount: 0,
+    }
+    await route.fulfill({ json: envelope({ markedRead: 1, unreadCount: 0 }) })
   })
   await page.route(/\/api\/v1\/leads(\?.*)?$/, async (route) => {
     if (route.request().method() === 'POST') {
