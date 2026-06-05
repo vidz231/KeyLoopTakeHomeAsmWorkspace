@@ -121,6 +121,21 @@ The dictionary below is sourced from Flyway migrations under `src/main/resources
 | `new_status` | `varchar(40)` | No | Status update | Check `NEW`, `CONTACTED`, `QUALIFIED`, `APPOINTMENT_SET`, `CLOSED_WON`, `CLOSED_LOST` when present | New lead status for `STATUS_CHANGE` rows. |
 | `created_at` | `timestamptz` | Yes | Application timestamp | Index `ix_lead_activities_lead_timeline` | Time the activity row was created. |
 
+## `lead_follow_ups`
+
+| Column | Type | Required | Default/source | Constraints/indexes | Description |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Yes | Application generated | Primary key | Follow-up task identifier. |
+| `lead_id` | `uuid` | Yes | Path parameter | FK to `leads(id) on delete cascade`; index `ix_lead_follow_ups_lead_status_due` | Lead that owns the follow-up. |
+| `created_from_activity_id` | `uuid` | No | Activity logging | FK to `lead_activities(id) on delete set null` | Activity that scheduled the task. |
+| `completion_activity_id` | `uuid` | No | Activity logging | FK to `lead_activities(id) on delete set null` | Activity that completed the task. |
+| `due_at` | `timestamptz` | Yes | API request | Partial index `ix_lead_follow_ups_open_due` for open due lookup | Due timestamp used by the inbox due queue and dashboard count. |
+| `status` | `varchar(40)` | Yes | Application state | Check `OPEN`, `COMPLETED`; completion consistency check | Task lifecycle state. |
+| `completed_by_user_id` | `uuid` | No | Authenticated completing user | FK to `app_users(id)` | User who completed the task. |
+| `completed_at` | `timestamptz` | No | Completing activity occurrence time | Completion consistency check | Time the follow-up was completed. |
+| `created_at` | `timestamptz` | Yes | Application timestamp | None | Time the task was created. |
+| `updated_at` | `timestamptz` | Yes | Application timestamp | None | Time the task was last changed. |
+
 ## `notifications`
 
 | Column | Type | Required | Default/source | Constraints/indexes | Description |
@@ -141,8 +156,9 @@ The dictionary below is sourced from Flyway migrations under `src/main/resources
 - `leads.status`: one of `NEW`, `CONTACTED`, `QUALIFIED`, `APPOINTMENT_SET`, `CLOSED_WON`, `CLOSED_LOST`.
 - `leads.priority`: one of `LOW`, `NORMAL`, `HIGH`, `URGENT`.
 - `lead_activities.type`: one of `CALL`, `EMAIL`, `SMS`, `NOTE`, `MEETING`, `STATUS_CHANGE`.
+- `lead_follow_ups.status`: one of `OPEN`, `COMPLETED`; completed rows require `completed_at`, `completed_by_user_id`, and `completion_activity_id`.
 - Active assignments are enforced with a partial unique index on `lead_assignments(lead_id) where ended_at is null`.
-- Lead inbox queries are supported by indexes on dealership/status, received date, source, campaign, customer, vehicle, assignment, and activity timeline ordering.
+- Lead inbox queries are supported by indexes on dealership/status, received date, source, campaign, customer, vehicle, assignment, open follow-up due date, and activity timeline ordering.
 - Notification inbox queries are supported by `notifications(recipient_user_id, read_at, created_at desc)`.
 - Notification retention cleanup uses the partial `notifications(expires_at)` index and deletes only rows whose `expires_at <= now`.
 - Customers and vehicles remain dealership-scoped to preserve tenant boundaries.

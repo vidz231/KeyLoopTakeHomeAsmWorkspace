@@ -1,6 +1,7 @@
 package com.keyloop.leads.lead.infrastructure;
 
 import com.keyloop.leads.lead.domain.Lead;
+import com.keyloop.leads.lead.domain.LeadFollowUpStatus;
 import com.keyloop.leads.lead.domain.LeadStatus;
 import java.time.Instant;
 import java.util.UUID;
@@ -24,6 +25,16 @@ public interface LeadRepository extends JpaRepository<Lead, UUID> {
               and (:campaignId is null or l.campaign.id = :campaignId)
               and (:assignedUserId is null or (a.endedAt is null and a.assignedTo.id = :assignedUserId))
               and (
+                :followUpDue = false
+                or exists (
+                  select followUp.id
+                  from LeadFollowUp followUp
+                  where followUp.lead = l
+                    and followUp.status = :openFollowUpStatus
+                    and followUp.dueAt <= :now
+                )
+              )
+              and (
                 :search is null
                 or lower(l.customer.firstName) like lower(concat('%', :search, '%'))
                 or lower(l.customer.lastName) like lower(concat('%', :search, '%'))
@@ -44,6 +55,16 @@ public interface LeadRepository extends JpaRepository<Lead, UUID> {
               and (:campaignId is null or l.campaign.id = :campaignId)
               and (:assignedUserId is null or (a.endedAt is null and a.assignedTo.id = :assignedUserId))
               and (
+                :followUpDue = false
+                or exists (
+                  select followUp.id
+                  from LeadFollowUp followUp
+                  where followUp.lead = l
+                    and followUp.status = :openFollowUpStatus
+                    and followUp.dueAt <= :now
+                )
+              )
+              and (
                 :search is null
                 or lower(l.customer.firstName) like lower(concat('%', :search, '%'))
                 or lower(l.customer.lastName) like lower(concat('%', :search, '%'))
@@ -62,6 +83,9 @@ public interface LeadRepository extends JpaRepository<Lead, UUID> {
         @Param("sourceCode") String sourceCode,
         @Param("campaignId") UUID campaignId,
         @Param("assignedUserId") UUID assignedUserId,
+        @Param("followUpDue") boolean followUpDue,
+        @Param("openFollowUpStatus") LeadFollowUpStatus openFollowUpStatus,
+        @Param("now") Instant now,
         @Param("search") String search,
         Pageable pageable
     );
@@ -104,16 +128,17 @@ public interface LeadRepository extends JpaRepository<Lead, UUID> {
         select count(distinct l)
         from Lead l
         left join l.assignments a
-        join l.activities activity
+        join l.followUps followUp
         where l.dealership.id = :dealershipId
           and (:assignedOnly = false or (a.endedAt is null and a.assignedTo.id = :userId))
-          and activity.nextFollowUpAt is not null
-          and activity.nextFollowUpAt <= :now
+          and followUp.status = :openFollowUpStatus
+          and followUp.dueAt <= :now
         """)
     long countScopedFollowUpsDue(
         @Param("dealershipId") UUID dealershipId,
         @Param("userId") UUID userId,
         @Param("assignedOnly") boolean assignedOnly,
+        @Param("openFollowUpStatus") LeadFollowUpStatus openFollowUpStatus,
         @Param("now") Instant now
     );
 }

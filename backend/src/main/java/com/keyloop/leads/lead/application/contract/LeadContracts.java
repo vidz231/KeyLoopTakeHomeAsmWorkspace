@@ -2,6 +2,7 @@ package com.keyloop.leads.lead.application.contract;
 
 import com.keyloop.leads.lead.domain.CampaignStatus;
 import com.keyloop.leads.lead.domain.LeadActivityType;
+import com.keyloop.leads.lead.domain.LeadFollowUpStatus;
 import com.keyloop.leads.lead.domain.LeadPriority;
 import com.keyloop.leads.lead.domain.LeadSourceChannel;
 import com.keyloop.leads.lead.domain.LeadStatus;
@@ -64,7 +65,8 @@ public final class LeadContracts {
         String summary,
         String notes,
         Instant occurredAt,
-        Instant nextFollowUpAt
+        Instant nextFollowUpAt,
+        UUID completedFollowUpId
     ) {
     }
 
@@ -181,6 +183,21 @@ public final class LeadContracts {
     ) {
     }
 
+    public record LeadFollowUpResponse(
+        UUID id,
+        UUID leadId,
+        UUID createdFromActivityId,
+        UUID completionActivityId,
+        Instant dueAt,
+        LeadFollowUpStatus status,
+        UUID completedByUserId,
+        String completedByDisplayName,
+        Instant completedAt,
+        Instant createdAt,
+        Instant updatedAt
+    ) {
+    }
+
     public record LeadSummaryResponse(
         UUID id,
         LeadStatus status,
@@ -191,6 +208,7 @@ public final class LeadContracts {
         CampaignResponse campaign,
         LeadAssignmentResponse activeAssignment,
         LeadActivityResponse lastActivity,
+        LeadFollowUpResponse nextOpenFollowUp,
         Instant nextFollowUpAt,
         Instant receivedAt,
         Instant createdAt,
@@ -208,12 +226,14 @@ public final class LeadContracts {
         CampaignResponse campaign,
         LeadAssignmentResponse activeAssignment,
         LeadActivityResponse lastActivity,
+        LeadFollowUpResponse nextOpenFollowUp,
         Instant nextFollowUpAt,
         String inquiryMessage,
         Instant receivedAt,
         Instant createdAt,
         Instant updatedAt,
-        List<LeadActivityResponse> activities
+        List<LeadActivityResponse> activities,
+        List<LeadFollowUpResponse> followUps
     ) {
     }
 }

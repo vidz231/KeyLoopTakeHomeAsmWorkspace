@@ -11,6 +11,7 @@ import type { DashboardSummaryResponse } from '@/features/leads/types'
 type SummaryCardsProps = {
   summary?: DashboardSummaryResponse
   isLoading: boolean
+  onFollowUpsDueClick?: () => void
 }
 
 const cards = [
@@ -20,11 +21,11 @@ const cards = [
   { key: 'followUpsDue', label: 'Follow-ups Due', icon: CalendarClockIcon, tone: 'text-violet-700 bg-violet-50' },
 ] as const
 
-export function SummaryCards({ summary, isLoading }: SummaryCardsProps) {
+export function SummaryCards({ summary, isLoading, onFollowUpsDueClick }: SummaryCardsProps) {
   return (
     <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4" aria-label="Lead summary">
-      {cards.map((card) => (
-        <Card key={card.key} className="rounded-lg">
+      {cards.map((card) => {
+        const content = (
           <CardContent className="flex items-center justify-between p-4">
             <div className="flex flex-col gap-1">
               <span className="text-sm text-muted-foreground">{card.label}</span>
@@ -41,8 +42,31 @@ export function SummaryCards({ summary, isLoading }: SummaryCardsProps) {
               <card.icon className="size-5" />
             </div>
           </CardContent>
-        </Card>
-      ))}
+        )
+
+        if (card.key === 'followUpsDue') {
+          return (
+            <button
+              key={card.key}
+              type="button"
+              aria-label="Show due follow-ups"
+              onClick={onFollowUpsDueClick}
+              className="w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              disabled={isLoading}
+            >
+              <Card className="h-full rounded-lg transition hover:ring-primary/40">
+                {content}
+              </Card>
+            </button>
+          )
+        }
+
+        return (
+          <Card key={card.key} className="rounded-lg">
+            {content}
+          </Card>
+        )
+      })}
     </section>
   )
 }

@@ -3,6 +3,7 @@ package com.keyloop.leads.lead.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -18,6 +19,7 @@ import com.keyloop.leads.lead.application.contract.LeadContracts.VehicleCommand;
 import com.keyloop.leads.lead.application.port.CampaignPort;
 import com.keyloop.leads.lead.application.port.CustomerPort;
 import com.keyloop.leads.lead.application.port.LeadActivityPort;
+import com.keyloop.leads.lead.application.port.LeadFollowUpPort;
 import com.keyloop.leads.lead.application.port.LeadPort;
 import com.keyloop.leads.lead.application.port.LeadPort.LeadDashboardCounts;
 import com.keyloop.leads.lead.application.port.LeadSourcePort;
@@ -61,6 +63,7 @@ class DefaultLeadServiceTest {
     @Mock LeadSourcePort leadSourcePort;
     @Mock CampaignPort campaignPort;
     @Mock LeadActivityPort leadActivityPort;
+    @Mock LeadFollowUpPort leadFollowUpPort;
     @Mock LeadResponseMapper mapper;
     @Mock LeadStatusNotificationService leadStatusNotificationService;
     @Mock LeadRealtimeService leadRealtimeService;
@@ -72,12 +75,12 @@ class DefaultLeadServiceTest {
         AppUser salesperson = user(UserRole.SALES);
         when(authenticatedUserService.currentUser(any())).thenReturn(salesperson);
         when(leadAccessPolicy.canReadInbox(salesperson)).thenReturn(true);
-        when(leadPort.searchInbox(any(), any(), eq(true), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(leadPort.searchInbox(any(), any(), eq(true), any(), any(), any(), any(), anyBoolean(), any(), any(), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of()));
 
-        service.listLeads(authentication(salesperson), null, null, null, null, null, 0, 20);
+        service.listLeads(authentication(salesperson), null, null, null, null, false, null, 0, 20);
 
-        verify(leadPort).searchInbox(any(), any(), eq(true), any(), any(), any(), any(), any(), any(Pageable.class));
+        verify(leadPort).searchInbox(any(), any(), eq(true), any(), any(), any(), any(), eq(false), any(), any(), any(Pageable.class));
     }
 
     @Test
@@ -85,12 +88,25 @@ class DefaultLeadServiceTest {
         AppUser manager = user(UserRole.MANAGER);
         when(authenticatedUserService.currentUser(any())).thenReturn(manager);
         when(leadAccessPolicy.canReadInbox(manager)).thenReturn(true);
-        when(leadPort.searchInbox(any(), any(), eq(false), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(leadPort.searchInbox(any(), any(), eq(false), any(), any(), any(), any(), anyBoolean(), any(), any(), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of()));
 
-        service.listLeads(authentication(manager), null, null, null, null, null, 0, 20);
+        service.listLeads(authentication(manager), null, null, null, null, false, null, 0, 20);
 
-        verify(leadPort).searchInbox(any(), any(), eq(false), any(), any(), any(), any(), any(), any(Pageable.class));
+        verify(leadPort).searchInbox(any(), any(), eq(false), any(), any(), any(), any(), eq(false), any(), any(), any(Pageable.class));
+    }
+
+    @Test
+    void shouldFilterDueFollowUpsWhenDueFilterRequested() {
+        AppUser manager = user(UserRole.MANAGER);
+        when(authenticatedUserService.currentUser(any())).thenReturn(manager);
+        when(leadAccessPolicy.canReadInbox(manager)).thenReturn(true);
+        when(leadPort.searchInbox(any(), any(), eq(false), any(), any(), any(), any(), eq(true), any(), any(), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of()));
+
+        service.listLeads(authentication(manager), null, null, null, null, true, null, 0, 20);
+
+        verify(leadPort).searchInbox(any(), any(), eq(false), any(), any(), any(), any(), eq(true), any(), any(), any(Pageable.class));
     }
 
     @Test
@@ -106,10 +122,11 @@ class DefaultLeadServiceTest {
         when(leadPort.findById(leadId)).thenReturn(Optional.of(lead));
         when(leadAccessPolicy.canReadLead(salesperson, lead)).thenReturn(true);
         when(leadActivityPort.findTimelineByLeadId(leadId)).thenReturn(ordered);
+        when(leadFollowUpPort.findByLeadIdForDetail(leadId)).thenReturn(List.of());
 
         service.leadDetail(authentication(salesperson), leadId);
 
-        verify(mapper).detail(lead, ordered);
+        verify(mapper).detail(lead, ordered, List.of());
     }
 
     @Test
@@ -319,7 +336,22 @@ class DefaultLeadServiceTest {
         assertThat(response.newLeads()).isEqualTo(2);
         assertThat(response.contactedLeads()).isEqualTo(1);
         assertThat(response.unassignedLeads()).isEqualTo(1);
+        assertThat(response.followUpsDue()).isEqualTo(0);
         verify(leadPort).dashboardCounts(any(), any(), eq(false), any());
+    }
+
+    @Test
+    void shouldCountOpenDueFollowUpsWhenDashboardSummaryRequested() {
+        AppUser salesperson = user(UserRole.SALES);
+        when(authenticatedUserService.currentUser(any())).thenReturn(salesperson);
+        when(leadAccessPolicy.canReadInbox(salesperson)).thenReturn(true);
+        when(leadPort.dashboardCounts(any(), any(), eq(true), any()))
+            .thenReturn(new LeadDashboardCounts(4, 1, 2, 0, 2));
+
+        DashboardSummaryResponse response = service.dashboardSummary(authentication(salesperson));
+
+        assertThat(response.followUpsDue()).isEqualTo(2);
+        verify(leadPort).dashboardCounts(any(), any(), eq(true), any());
     }
 
     @Test

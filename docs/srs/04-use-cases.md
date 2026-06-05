@@ -78,9 +78,9 @@ flowchart LR
 | Goal | Persist a call, email, SMS, note, or meeting against a lead for audit and follow-up history. |
 | Trigger | Actor calls `POST /api/v1/leads/{leadId}/activities`. |
 | Preconditions | Caller is authenticated and active; lead exists; caller has access to the lead; request has a valid `type` and non-blank `summary`. |
-| Main success flow | API validates the request, checks `lead:activity:create`, inserts `lead_activities`, touches the parent lead `updated_at`, and returns `LeadActivityResponse`. |
-| Postconditions | A new activity row exists and appears in the lead detail timeline. |
-| Failure paths | Invalid type or blank/oversized summary returns `400`; unknown lead returns `404`; out-of-scope lead returns `403` with `requestId`. |
+| Main success flow | API validates the request, checks `lead:activity:create`, inserts `lead_activities`, optionally creates a new open `lead_follow_ups` row from `nextFollowUpAt`, optionally completes an open follow-up from `completedFollowUpId`, touches the parent lead `updated_at`, and returns `LeadActivityResponse`. |
+| Postconditions | A new activity row exists and appears in the lead detail timeline; due follow-up queues reflect open task state. |
+| Failure paths | Invalid type or blank/oversized summary returns `400`; unknown lead or follow-up returns `404`; already-completed follow-up returns `409`; out-of-scope lead returns `403` with `requestId`. |
 
 ## Update Lead Status
 

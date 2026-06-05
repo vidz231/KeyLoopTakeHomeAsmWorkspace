@@ -68,6 +68,7 @@ public class LeadController {
         @RequestParam(required = false) String sourceCode,
         @RequestParam(required = false) UUID campaignId,
         @RequestParam(required = false) UUID assignedUserId,
+        @RequestParam(defaultValue = "false") boolean followUpDue,
         @RequestParam(name = "q", required = false) String search,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "20") int limit
@@ -78,6 +79,7 @@ public class LeadController {
             sourceCode,
             campaignId,
             assignedUserId,
+            followUpDue,
             search,
             page,
             limit
@@ -197,7 +199,8 @@ public class LeadController {
             request.summary(),
             request.notes(),
             request.occurredAt(),
-            request.nextFollowUpAt()
+            request.nextFollowUpAt(),
+            request.completedFollowUpId()
         );
     }
 }

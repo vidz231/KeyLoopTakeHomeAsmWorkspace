@@ -76,6 +76,11 @@ export function LeadDashboard({
     onSelectedLeadChange(leadId)
   }
   const clearFilters = () => onFiltersChange(DEFAULT_LEAD_FILTERS)
+  const showDueFollowUps = () => onFiltersChange((current) => ({
+    ...current,
+    followUpDue: true,
+    page: 0,
+  }))
   const handleDetailSheetOpenChange = (isOpen: boolean) => {
     if (!isOpen && selectedLeadId) {
       onSelectedLeadChange(undefined)
@@ -125,7 +130,11 @@ export function LeadDashboard({
         </div>
       </div>
 
-      <SummaryCards summary={dashboard.summary.data} isLoading={dashboard.summary.isLoading} />
+      <SummaryCards
+        summary={dashboard.summary.data}
+        isLoading={dashboard.summary.isLoading}
+        onFollowUpsDueClick={showDueFollowUps}
+      />
 
       <section className="flex min-w-0 flex-col gap-0">
         <div className="overflow-hidden rounded-lg border bg-card">

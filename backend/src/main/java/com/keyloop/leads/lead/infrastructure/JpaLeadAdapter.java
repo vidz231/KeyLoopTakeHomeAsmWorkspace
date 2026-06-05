@@ -3,6 +3,7 @@ package com.keyloop.leads.lead.infrastructure;
 import com.keyloop.leads.lead.application.port.LeadPort;
 import com.keyloop.leads.lead.application.port.LeadPort.LeadDashboardCounts;
 import com.keyloop.leads.lead.domain.Lead;
+import com.keyloop.leads.lead.domain.LeadFollowUpStatus;
 import com.keyloop.leads.lead.domain.LeadStatus;
 import java.time.Instant;
 import java.util.Optional;
@@ -29,6 +30,8 @@ public class JpaLeadAdapter implements LeadPort {
         String sourceCode,
         UUID campaignId,
         UUID assignedUserId,
+        boolean followUpDue,
+        Instant now,
         String search,
         Pageable pageable
     ) {
@@ -40,6 +43,9 @@ public class JpaLeadAdapter implements LeadPort {
             sourceCode,
             campaignId,
             assignedUserId,
+            followUpDue,
+            LeadFollowUpStatus.OPEN,
+            now,
             search,
             pageable
         );
@@ -62,7 +68,7 @@ public class JpaLeadAdapter implements LeadPort {
             repository.countScopedInbox(dealershipId, userId, assignedOnly, LeadStatus.NEW),
             repository.countScopedInbox(dealershipId, userId, assignedOnly, LeadStatus.CONTACTED),
             repository.countScopedUnassigned(dealershipId, userId, assignedOnly),
-            repository.countScopedFollowUpsDue(dealershipId, userId, assignedOnly, now)
+            repository.countScopedFollowUpsDue(dealershipId, userId, assignedOnly, LeadFollowUpStatus.OPEN, now)
         );
     }
 }

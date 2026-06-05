@@ -63,6 +63,9 @@ public class Lead extends AuditedEntity {
     @OneToMany(mappedBy = "lead", cascade = CascadeType.ALL, orphanRemoval = false)
     private List<LeadActivity> activities = new ArrayList<>();
 
+    @OneToMany(mappedBy = "lead", cascade = CascadeType.ALL, orphanRemoval = false)
+    private List<LeadFollowUp> followUps = new ArrayList<>();
+
     protected Lead() {
     }
 
@@ -143,5 +146,9 @@ public class Lead extends AuditedEntity {
 
     public List<LeadActivity> getActivities() {
         return activities;
+    }
+
+    public List<LeadFollowUp> getFollowUps() {
+        return followUps;
     }
 }

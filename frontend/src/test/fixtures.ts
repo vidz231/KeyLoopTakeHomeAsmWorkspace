@@ -99,6 +99,20 @@ export const initialActivity: LeadDetailResponse['activities'][number] = {
   createdAt: '2026-05-29T08:11:00Z',
 }
 
+export const initialFollowUp: LeadDetailResponse['followUps'][number] = {
+  id: '91000000-0000-0000-0000-000000000001',
+  leadId: '70000000-0000-0000-0000-000000000001',
+  createdFromActivityId: initialActivity.id,
+  completionActivityId: null,
+  dueAt: '2026-05-30T09:00:00Z',
+  status: 'OPEN',
+  completedByUserId: null,
+  completedByDisplayName: null,
+  completedAt: null,
+  createdAt: '2026-05-29T08:11:00Z',
+  updatedAt: '2026-05-29T08:11:00Z',
+}
+
 export const leadSummary: LeadSummaryResponse = {
   id: '70000000-0000-0000-0000-000000000001',
   status: 'NEW',
@@ -130,6 +144,7 @@ export const leadSummary: LeadSummaryResponse = {
     endedAt: null,
   },
   lastActivity: initialActivity,
+  nextOpenFollowUp: initialFollowUp,
   nextFollowUpAt: initialActivity.nextFollowUpAt ?? null,
   receivedAt: '2026-05-29T08:00:00Z',
   createdAt: '2026-05-29T08:00:00Z',
@@ -140,6 +155,7 @@ export const leadDetail: LeadDetailResponse = {
   ...leadSummary,
   inquiryMessage: 'Interested in a test drive this weekend.',
   activities: [initialActivity],
+  followUps: [initialFollowUp],
 }
 
 export const leadsPage: PagedResponse<LeadSummaryResponse> = {

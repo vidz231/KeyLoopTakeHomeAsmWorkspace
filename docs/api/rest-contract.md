@@ -99,12 +99,12 @@ Duplicate email addresses return `409 Conflict`.
 ## Lead Inbox
 
 ```http
-GET /api/v1/leads?status=NEW&sourceCode=WEB&campaignId=<uuid>&assignedUserId=<uuid>&q=smith&page=0&limit=20
+GET /api/v1/leads?status=NEW&sourceCode=WEB&campaignId=<uuid>&assignedUserId=<uuid>&followUpDue=true&q=smith&page=0&limit=20
 ```
 
 Sales users only see assigned leads. Managers and admins see dealership leads.
 
-Lead summaries include `lastActivity` and `nextFollowUpAt` so the dashboard can show recent work and pending follow-up without opening every detail sheet. Leads with no activity return `null` for both fields.
+Lead summaries include `lastActivity`, `nextOpenFollowUp`, and compatibility timestamp `nextFollowUpAt` so the dashboard can show recent work and pending follow-up without opening every detail sheet. Leads with no activity or open follow-up return `null` for those fields. `followUpDue=true` filters to leads with an `OPEN` follow-up whose `dueAt <= now`.
 
 ## Lead Realtime Events
 
@@ -145,6 +145,8 @@ Returns scoped counts for the current authenticated user:
   "followUpsDue": 0
 }
 ```
+
+`followUpsDue` counts visible leads with open due rows in `lead_follow_ups`; it no longer scans historical activity timestamps.
 
 ## Current User And Reference Data
 
@@ -287,9 +289,12 @@ Event data:
   "summary": "Called customer",
   "notes": "Customer asked about availability.",
   "occurredAt": "2026-05-29T09:00:00Z",
-  "nextFollowUpAt": "2026-05-30T09:00:00Z"
+  "nextFollowUpAt": "2026-05-30T09:00:00Z",
+  "completedFollowUpId": "91000000-0000-0000-0000-000000000001"
 }
 ```
+
+`nextFollowUpAt` creates a new `OPEN` follow-up task linked to the activity. `completedFollowUpId` completes an existing open follow-up while leaving activity timeline evidence. Sending both completes the selected task and schedules the next one. Completing an already completed follow-up returns `409 Conflict`.
 
 ## cURL Examples
 

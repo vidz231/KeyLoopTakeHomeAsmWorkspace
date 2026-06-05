@@ -102,7 +102,7 @@ export function LeadTable({
                         </div>
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {lead.nextFollowUpAt ? shortDateTime(lead.nextFollowUpAt) : 'Not scheduled'}
+                        <FollowUpCell lead={lead} />
                       </TableCell>
                       <TableCell className="text-right text-muted-foreground">
                         {relativeReceived(lead.receivedAt)}
@@ -255,7 +255,7 @@ function MobileLeadCard({ lead, isSelected, onSelectLead, onViewLead }: MobileLe
           </div>
           <div>
             <div className="text-xs text-muted-foreground">Next Follow-up</div>
-            <div>{lead.nextFollowUpAt ? shortDateTime(lead.nextFollowUpAt) : 'Not scheduled'}</div>
+            <FollowUpCell lead={lead} />
           </div>
         </div>
       </div>
@@ -298,6 +298,21 @@ function LeadEmptyState({ hasActiveFilters, onClearFilters }: LeadEmptyStateProp
         )}
       </div>
     </div>
+  )
+}
+
+function FollowUpCell({ lead }: { lead: LeadSummaryResponse }) {
+  const dueAt = lead.nextOpenFollowUp?.dueAt ?? lead.nextFollowUpAt
+  if (!dueAt) {
+    return <span>Not scheduled</span>
+  }
+  return (
+    <span className="inline-flex flex-col gap-0.5">
+      <span>{shortDateTime(dueAt)}</span>
+      {lead.nextOpenFollowUp && (
+        <span className="text-xs text-muted-foreground">{labelize(lead.nextOpenFollowUp.status)}</span>
+      )}
+    </span>
   )
 }
 

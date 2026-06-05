@@ -26,6 +26,8 @@ export type LeadPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT'
 
 export type LeadActivityType = 'CALL' | 'EMAIL' | 'SMS' | 'NOTE' | 'MEETING' | 'STATUS_CHANGE'
 
+export type LeadFollowUpStatus = 'OPEN' | 'COMPLETED'
+
 export type CampaignStatus = 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'ENDED'
 
 export type LeadSourceChannel = 'WEBSITE' | 'PHONE' | 'EMAIL' | 'THIRD_PARTY'
@@ -106,6 +108,20 @@ export type LeadActivityResponse = {
   createdAt: string
 }
 
+export type LeadFollowUpResponse = {
+  id: string
+  leadId: string
+  createdFromActivityId?: string | null
+  completionActivityId?: string | null
+  dueAt: string
+  status: LeadFollowUpStatus
+  completedByUserId?: string | null
+  completedByDisplayName?: string | null
+  completedAt?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
 export type LeadSummaryResponse = {
   id: string
   status: LeadStatus
@@ -116,6 +132,7 @@ export type LeadSummaryResponse = {
   campaign?: CampaignResponse | null
   activeAssignment?: LeadAssignmentResponse | null
   lastActivity: LeadActivityResponse | null
+  nextOpenFollowUp?: LeadFollowUpResponse | null
   nextFollowUpAt: string | null
   receivedAt: string
   createdAt: string
@@ -125,6 +142,7 @@ export type LeadSummaryResponse = {
 export type LeadDetailResponse = LeadSummaryResponse & {
   inquiryMessage?: string | null
   activities: LeadActivityResponse[]
+  followUps: LeadFollowUpResponse[]
 }
 
 export type PagedResponse<T> = {
@@ -186,6 +204,7 @@ export type LeadFilters = {
   sourceCode?: string
   campaignId?: string
   assignedUserId?: string
+  followUpDue?: boolean
   q?: string
   page: number
   limit: number
@@ -197,6 +216,7 @@ export type CreateLeadActivityRequest = {
   notes?: string
   occurredAt?: string
   nextFollowUpAt?: string
+  completedFollowUpId?: string
 }
 
 export type UpdateLeadStatusRequest = {

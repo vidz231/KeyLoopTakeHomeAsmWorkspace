@@ -6,6 +6,7 @@ import {
   MessageSquarePlusIcon,
   PhoneIcon,
 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -17,6 +18,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -35,6 +37,7 @@ import type {
   CreateLeadActivityRequest,
   LeadActivityType,
   LeadDetailResponse,
+  LeadFollowUpResponse,
   LeadStatus,
   ReferenceDataResponse,
 } from '@/features/leads/types'
@@ -51,6 +54,8 @@ type LeadDetailPanelProps = {
   onAssign: (leadId: string, assignedToUserId: string) => void
   onLogActivity: (leadId: string, request: CreateLeadActivityRequest) => void
 }
+
+const NO_FOLLOW_UP_COMPLETION = '__NO_FOLLOW_UP_COMPLETION__'
 
 export function LeadDetailPanel({
   lead,
@@ -73,6 +78,11 @@ export function LeadDetailPanel({
       ),
     [lead?.activities],
   )
+  const orderedFollowUps = useMemo(
+    () => [...(lead?.followUps ?? [])],
+    [lead?.followUps],
+  )
+  const openFollowUps = orderedFollowUps.filter((followUp) => followUp.status === 'OPEN')
 
   if (!lead) {
     return (
@@ -86,7 +96,6 @@ export function LeadDetailPanel({
       </Card>
     )
   }
-
   return (
     <Card className={cn('rounded-lg', className)}>
       <CardHeader className="flex flex-col gap-3 border-b">
@@ -145,8 +154,11 @@ export function LeadDetailPanel({
           <div className="rounded-lg border p-3">
             <div className="mb-1 text-xs font-medium text-muted-foreground">Next Follow-up</div>
             <p className="font-medium">
-              {lead.nextFollowUpAt ? shortDateTime(lead.nextFollowUpAt) : 'No follow-up scheduled'}
+              {lead.nextOpenFollowUp ? shortDateTime(lead.nextOpenFollowUp.dueAt) : 'No follow-up scheduled'}
             </p>
+            {lead.nextOpenFollowUp && (
+              <p className="text-xs text-muted-foreground">{labelize(lead.nextOpenFollowUp.status)}</p>
+            )}
           </div>
         </section>
 
@@ -169,6 +181,7 @@ export function LeadDetailPanel({
             <LogActivityDialog
               lead={lead}
               activityOptions={activityOptions}
+              openFollowUps={openFollowUps}
               isBusy={isBusy}
               onLogActivity={onLogActivity}
             />
@@ -201,6 +214,23 @@ export function LeadDetailPanel({
               </SelectContent>
             </Select>
           </label>
+        </section>
+
+        <Separator />
+
+        <section className="flex flex-col gap-3" aria-labelledby="follow-ups-heading">
+          <h3 id="follow-ups-heading" className="text-sm font-semibold">
+            Follow-ups
+          </h3>
+          {orderedFollowUps.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              {orderedFollowUps.map((followUp) => (
+                <FollowUpRow key={followUp.id} followUp={followUp} />
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">No follow-ups scheduled</p>
+          )}
         </section>
 
         <Separator />
@@ -451,6 +481,7 @@ function ConfirmStatusChangeDialog({
 type LogActivityDialogProps = {
   lead: LeadDetailResponse
   activityOptions: ReferenceDataResponse['activityTypes']
+  openFollowUps: LeadFollowUpResponse[]
   isBusy?: boolean
   onLogActivity: (leadId: string, request: CreateLeadActivityRequest) => void
 }
@@ -460,6 +491,8 @@ type ActivityDialogState = {
   activityType?: LeadActivityType
   summary: string
   notes: string
+  nextFollowUpAt: string
+  completedFollowUpId?: string
   summaryError?: string
 }
 
@@ -467,11 +500,13 @@ const closedActivityDialogState: ActivityDialogState = {
   open: false,
   summary: '',
   notes: '',
+  nextFollowUpAt: '',
 }
 
 function LogActivityDialog({
   lead,
   activityOptions,
+  openFollowUps,
   isBusy,
   onLogActivity,
 }: LogActivityDialogProps) {
@@ -489,11 +524,22 @@ function LogActivityDialog({
   )
     ? activityType
     : initialActivityType
+  const effectiveCompletedFollowUpId = openFollowUps.some(
+    (followUp) => followUp.id === dialogState.completedFollowUpId,
+  )
+    ? dialogState.completedFollowUpId
+    : undefined
 
   const handleOpenChange = (nextOpen: boolean) => {
     setDialogState(
       nextOpen
-        ? { open: true, activityType: initialActivityType, summary: '', notes: '' }
+        ? {
+            open: true,
+            activityType: initialActivityType,
+            summary: '',
+            notes: '',
+            nextFollowUpAt: '',
+          }
         : closedActivityDialogState,
     )
   }
@@ -511,6 +557,8 @@ function LogActivityDialog({
       summary: dialogState.summary.trim(),
       notes: dialogState.notes.trim() || undefined,
       occurredAt: new Date().toISOString(),
+      nextFollowUpAt: datetimeLocalToIso(dialogState.nextFollowUpAt),
+      completedFollowUpId: effectiveCompletedFollowUpId,
     })
     setDialogState(closedActivityDialogState)
   }
@@ -575,6 +623,57 @@ function LogActivityDialog({
               placeholder="Optional details"
             />
           </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex min-w-0 flex-col gap-1">
+              <span className="text-xs text-muted-foreground">Complete follow-up</span>
+              <Select
+                value={effectiveCompletedFollowUpId ?? NO_FOLLOW_UP_COMPLETION}
+                onValueChange={(next) =>
+                  setDialogState((current) => ({
+                    ...current,
+                    completedFollowUpId:
+                      next === NO_FOLLOW_UP_COMPLETION ? undefined : String(next),
+                  }))
+                }
+                items={[
+                  { label: 'None', value: NO_FOLLOW_UP_COMPLETION },
+                  ...openFollowUps.map((followUp) => ({
+                    label: shortDateTime(followUp.dueAt),
+                    value: followUp.id,
+                  })),
+                ]}
+                disabled={openFollowUps.length === 0}
+              >
+                <SelectTrigger className="w-full" aria-label="Complete follow-up">
+                  <SelectValue placeholder="None" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value={NO_FOLLOW_UP_COMPLETION}>None</SelectItem>
+                    {openFollowUps.map((followUp) => (
+                      <SelectItem key={followUp.id} value={followUp.id}>
+                        {shortDateTime(followUp.dueAt)}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </label>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="next-follow-up-at">Next follow-up</Label>
+              <Input
+                id="next-follow-up-at"
+                type="datetime-local"
+                value={dialogState.nextFollowUpAt}
+                onChange={(event) =>
+                  setDialogState((current) => ({
+                    ...current,
+                    nextFollowUpAt: event.target.value,
+                  }))
+                }
+              />
+            </div>
+          </div>
         </div>
         <DialogFooter>
           <Button disabled={isBusy} onClick={submitActivity}>
@@ -583,6 +682,25 @@ function LogActivityDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function FollowUpRow({ followUp }: { followUp: LeadFollowUpResponse }) {
+  return (
+    <div className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm">
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className="font-medium">{shortDateTime(followUp.dueAt)}</span>
+        {followUp.completedAt && (
+          <span className="text-xs text-muted-foreground">
+            Completed {shortDateTime(followUp.completedAt)}
+            {followUp.completedByDisplayName ? ` · ${followUp.completedByDisplayName}` : ''}
+          </span>
+        )}
+      </div>
+      <Badge variant={followUp.status === 'OPEN' ? 'secondary' : 'outline'}>
+        {labelize(followUp.status)}
+      </Badge>
+    </div>
   )
 }
 
@@ -595,4 +713,12 @@ function activityDisplayTitle(activity: LeadDetailResponse['activities'][number]
 
 function isTerminalStatus(status: LeadStatus) {
   return status === 'CLOSED_WON' || status === 'CLOSED_LOST'
+}
+
+function datetimeLocalToIso(value: string) {
+  if (!value) {
+    return undefined
+  }
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString()
 }
