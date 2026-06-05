@@ -99,7 +99,7 @@ describe('LeadDashboard', () => {
   it('shouldRenderInboxWithoutLeadDetailSheetWhenDashboardLoads', async () => {
     renderDashboard()
 
-    expect(await screen.findByText('Sam Taylor')).toBeInTheDocument()
+    expect((await screen.findAllByText('Sam Taylor')).length).toBeGreaterThan(0)
     expect(screen.getByText('Lead Inbox')).toBeInTheDocument()
     expect(screen.getAllByText('2025 BMW i4')[0]).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Lead detail' })).not.toBeInTheDocument()
@@ -120,7 +120,7 @@ describe('LeadDashboard', () => {
   it('shouldOpenLeadDetailSheetWhenViewDetailsIsClicked', async () => {
     renderDashboard()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'View details for Sam Taylor' }))
+    await userEvent.click((await screen.findAllByRole('button', { name: 'View details for Sam Taylor' }))[0])
 
     expect(await screen.findByRole('dialog', { name: 'Lead detail' })).toBeInTheDocument()
     expect(await screen.findByText('Activity Timeline')).toBeInTheDocument()
@@ -143,7 +143,7 @@ describe('LeadDashboard', () => {
 
     renderDashboard()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'View details for Sam Taylor' }))
+    await userEvent.click((await screen.findAllByRole('button', { name: 'View details for Sam Taylor' }))[0])
 
     expect(await screen.findByRole('status', { name: 'Loading lead detail' })).toBeInTheDocument()
 
@@ -175,7 +175,7 @@ describe('LeadDashboard', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByText('Sam Taylor')).toBeInTheDocument()
+    expect((await screen.findAllByText('Sam Taylor')).length).toBeGreaterThan(0)
     const notificationStream = MockEventSource.instances.find(
       (instance) => instance.url === '/api/v1/notifications/stream',
     )

@@ -1,7 +1,8 @@
-import { FunnelIcon, SearchIcon } from 'lucide-react'
+import { SearchIcon, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { labelize } from '@/lib/format'
+import { hasActiveLeadFilters } from '@/features/leads/lead-filter-utils'
 import type { LeadFilters, LeadStatus, ReferenceDataResponse } from '@/features/leads/types'
 import { OptionSelect } from './OptionSelect'
 
@@ -9,10 +10,18 @@ type LeadFiltersBarProps = {
   filters: LeadFilters
   referenceData?: ReferenceDataResponse
   onChange: (filters: LeadFilters) => void
+  onClearFilters: () => void
 }
 
-export function LeadFiltersBar({ filters, referenceData, onChange }: LeadFiltersBarProps) {
+export function LeadFiltersBar({
+  filters,
+  referenceData,
+  onChange,
+  onClearFilters,
+}: LeadFiltersBarProps) {
   const update = (patch: Partial<LeadFilters>) => onChange({ ...filters, ...patch, page: 0 })
+  const hasActiveFilters = hasActiveLeadFilters(filters)
+
   return (
     <div className="flex flex-col gap-3 border-b p-4">
       <div className="grid gap-3 md:grid-cols-4 xl:grid-cols-[repeat(4,minmax(130px,1fr))_minmax(220px,1.4fr)_auto]">
@@ -67,11 +76,12 @@ export function LeadFiltersBar({ filters, referenceData, onChange }: LeadFilters
         <div className="flex items-end">
           <Button
             className="w-full"
+            disabled={!hasActiveFilters}
             variant="outline"
-            onClick={() => onChange({ page: 0, limit: filters.limit })}
+            onClick={onClearFilters}
           >
-            <FunnelIcon data-icon="inline-start" />
-            Filters
+            <XIcon data-icon="inline-start" />
+            Clear filters
           </Button>
         </div>
       </div>

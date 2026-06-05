@@ -137,8 +137,8 @@ export function LeadDetailPanel({
           <p>{lead.inquiryMessage ?? 'No inquiry message provided.'}</p>
         </section>
 
-        <section className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-          <label className="flex flex-col gap-1">
+        <section className="grid gap-3 sm:grid-cols-2">
+          <label className="flex min-w-0 flex-col gap-1">
             <span className="text-xs text-muted-foreground">Status</span>
             <Select
               value={lead.status}
@@ -159,7 +159,7 @@ export function LeadDetailPanel({
               </SelectContent>
             </Select>
           </label>
-          <label className="flex flex-col gap-1">
+          <label className="flex min-w-0 flex-col gap-1">
             <span className="text-xs text-muted-foreground">Assign To</span>
             <Select
               value={activeAssignee ?? ''}
@@ -184,8 +184,8 @@ export function LeadDetailPanel({
               </SelectContent>
             </Select>
           </label>
-          <div className="flex items-end">
-            <Button disabled={isBusy}>
+          <div className="flex items-end sm:col-span-2 sm:justify-end">
+            <Button className="w-full sm:w-auto" disabled={isBusy}>
               <SaveIcon data-icon="inline-start" />
               Update
             </Button>
@@ -250,7 +250,7 @@ export function LeadDetailPanel({
               placeholder="Optional details"
             />
           </div>
-          <Button className="self-end" disabled={isBusy} onClick={submitActivity}>
+          <Button className="w-full sm:self-end sm:w-auto" disabled={isBusy} onClick={submitActivity}>
             Log Activity
           </Button>
         </section>

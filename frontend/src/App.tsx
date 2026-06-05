@@ -6,20 +6,15 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AuthScreen } from '@/features/auth/AuthScreen'
 import { LeadDashboard } from '@/features/leads/LeadDashboard'
-import { nextLeadFiltersForHeaderSearch } from '@/features/leads/lead-filter-utils'
+import { DEFAULT_LEAD_FILTERS, nextLeadFiltersForHeaderSearch } from '@/features/leads/lead-filter-utils'
 import type { CurrentUserResponse, LeadFilters, LoginRequest } from '@/features/leads/types'
 import { clearCsrfToken } from '@/lib/api-client'
 import { login, logout } from '@/services/auth-service'
 import { fetchCurrentUser } from '@/services/reference-data-service'
 
-const initialLeadFilters: LeadFilters = {
-  page: 0,
-  limit: 10,
-}
-
 export default function App() {
   const [currentUser, setCurrentUser] = useState<CurrentUserResponse | null>()
-  const [leadFilters, setLeadFilters] = useState<LeadFilters>(initialLeadFilters)
+  const [leadFilters, setLeadFilters] = useState<LeadFilters>(DEFAULT_LEAD_FILTERS)
   const queryClient = useMemo(
     () =>
       new QueryClient({
@@ -55,7 +50,7 @@ export default function App() {
     const onUnauthorized = () => {
       clearCsrfToken()
       queryClient.clear()
-      setLeadFilters(initialLeadFilters)
+      setLeadFilters(DEFAULT_LEAD_FILTERS)
       setCurrentUser(null)
     }
     window.addEventListener('keyloop:unauthorized', onUnauthorized)
@@ -65,14 +60,14 @@ export default function App() {
   async function handleLogin(request: LoginRequest) {
     const user = await login(request)
     queryClient.clear()
-    setLeadFilters(initialLeadFilters)
+    setLeadFilters(DEFAULT_LEAD_FILTERS)
     setCurrentUser(user)
   }
 
   async function handleLogout() {
     await logout().catch(() => undefined)
     queryClient.clear()
-    setLeadFilters(initialLeadFilters)
+    setLeadFilters(DEFAULT_LEAD_FILTERS)
     setCurrentUser(null)
   }
 
