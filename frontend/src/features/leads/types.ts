@@ -202,15 +202,38 @@ export type CreateLeadRequest = {
   receivedAt?: string
 }
 
-export type LeadStatusChangedNotification = {
-  type: 'LEAD_STATUS_CHANGED'
-  notificationId: string
-  leadId: string
+export type LeadNotificationPayload = {
   customerDisplayName: string
   vehicleDisplayName: string
   previousStatus: LeadStatus
   newStatus: LeadStatus
-  actorUserId: string
   actorDisplayName: string
-  changedAt: string
 }
+
+export type LeadNotificationResponse = {
+  type: 'LEAD_STATUS_CHANGED'
+  notificationId: string
+  leadId: string
+  actorUserId: string
+  payload: LeadNotificationPayload
+  createdAt: string
+  readAt?: string | null
+  expiresAt?: string | null
+}
+
+export type NotificationListResponse = {
+  items: LeadNotificationResponse[]
+  page: number
+  limit: number
+  totalItems: number
+  totalPages: number
+  hasMore: boolean
+  unreadCount: number
+}
+
+export type MarkAllNotificationsReadResponse = {
+  markedRead: number
+  unreadCount: number
+}
+
+export type LeadStatusChangedNotification = LeadNotificationResponse

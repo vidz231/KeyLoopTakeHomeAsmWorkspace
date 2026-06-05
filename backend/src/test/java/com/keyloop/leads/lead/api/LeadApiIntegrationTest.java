@@ -17,9 +17,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
-import com.keyloop.leads.lead.application.contract.LeadNotificationContracts.LeadStatusChangedNotification;
+import com.keyloop.leads.lead.application.LeadNotificationInboxService;
+import com.keyloop.leads.lead.application.contract.LeadNotificationContracts.LeadNotificationResponse;
 import com.keyloop.leads.lead.application.port.OnlineLeadNotificationPort;
 import com.keyloop.leads.testsupport.BaseIntegrationTest;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -49,6 +52,7 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
 
     @Autowired MockMvc mockMvc;
     @Autowired OnlineLeadNotificationPort onlineLeadNotificationPort;
+    @Autowired LeadNotificationInboxService leadNotificationInboxService;
 
     @Test
     void givenAssignedLeadWhenSalespersonRequestsInboxThenLeadIsReturned() throws Exception {
@@ -399,7 +403,7 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void givenOnlineManagerWhenSalespersonUpdatesStatusThenNotificationIsDelivered() throws Exception {
-        List<LeadStatusChangedNotification> received = new CopyOnWriteArrayList<>();
+        List<LeadNotificationResponse> received = new CopyOnWriteArrayList<>();
 
         try (var ignored = onlineLeadNotificationPort.subscribe(UUID.fromString(MIA_MANAGER), received::add)) {
             mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
@@ -417,12 +421,112 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
         assertThat(received).singleElement().satisfies(notification -> {
             assertThat(notification.type()).isEqualTo("LEAD_STATUS_CHANGED");
             assertThat(notification.leadId()).isEqualTo(UUID.fromString(LEAD_ASSIGNED_TO_ALICE));
-            assertThat(notification.customerDisplayName()).isEqualTo("Sam Taylor");
-            assertThat(notification.previousStatus().name()).isEqualTo("NEW");
-            assertThat(notification.newStatus().name()).isEqualTo("CONTACTED");
             assertThat(notification.actorUserId()).isEqualTo(UUID.fromString(ALICE));
-            assertThat(notification.actorDisplayName()).isEqualTo("Alice Sales");
+            assertThat(notification.readAt()).isNull();
+            assertThat(notification.expiresAt()).isNull();
+            assertThat(notification.payload())
+                .containsEntry("customerDisplayName", "Sam Taylor")
+                .containsEntry("previousStatus", "NEW")
+                .containsEntry("newStatus", "CONTACTED")
+                .containsEntry("actorDisplayName", "Alice Sales");
         });
+    }
+
+    @Test
+    void givenEligibleOfflineUserWhenStatusChangesThenUnreadNotificationIsPersisted() throws Exception {
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "status": "CONTACTED"
+                    }
+                    """))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/notifications")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.totalItems").value(1))
+            .andExpect(jsonPath("$.data.unreadCount").value(1))
+            .andExpect(jsonPath("$.data.items[0].type").value("LEAD_STATUS_CHANGED"))
+            .andExpect(jsonPath("$.data.items[0].leadId").value(LEAD_ASSIGNED_TO_ALICE))
+            .andExpect(jsonPath("$.data.items[0].readAt").doesNotExist())
+            .andExpect(jsonPath("$.data.items[0].expiresAt").doesNotExist())
+            .andExpect(jsonPath("$.data.items[0].payload.customerDisplayName").value("Sam Taylor"))
+            .andExpect(jsonPath("$.data.items[0].payload.previousStatus").value("NEW"))
+            .andExpect(jsonPath("$.data.items[0].payload.newStatus").value("CONTACTED"));
+    }
+
+    @Test
+    void givenNotificationOwnerWhenMarkReadThenReadAtAndExpiresAtAreReturned() throws Exception {
+        String notificationId = createManagerNotification();
+
+        mockMvc.perform(patch("/api/v1/notifications/{notificationId}/read", notificationId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.notificationId").value(notificationId))
+            .andExpect(jsonPath("$.data.readAt").exists())
+            .andExpect(jsonPath("$.data.expiresAt").exists());
+
+        mockMvc.perform(get("/api/v1/notifications")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .param("unreadOnly", "true"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.totalItems").value(0))
+            .andExpect(jsonPath("$.data.unreadCount").value(0));
+    }
+
+    @Test
+    void givenDifferentUserWhenMarkReadThenNotificationIsNotModified() throws Exception {
+        String notificationId = createManagerNotification();
+
+        mockMvc.perform(patch("/api/v1/notifications/{notificationId}/read", notificationId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(BOB)))
+            .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/v1/notifications")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.items[0].notificationId").value(notificationId))
+            .andExpect(jsonPath("$.data.items[0].readAt").doesNotExist())
+            .andExpect(jsonPath("$.data.unreadCount").value(1));
+    }
+
+    @Test
+    void givenUnreadNotificationsWhenMarkAllReadThenUnreadCountIsZero() throws Exception {
+        createManagerNotification();
+
+        mockMvc.perform(patch("/api/v1/notifications/read-all")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.markedRead").value(1))
+            .andExpect(jsonPath("$.data.unreadCount").value(0));
+
+        mockMvc.perform(get("/api/v1/notifications")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
+                .param("unreadOnly", "true"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.totalItems").value(0))
+            .andExpect(jsonPath("$.data.unreadCount").value(0));
+    }
+
+    @Test
+    void givenReadNotificationOlderThanThirtyDaysWhenCleanupRunsThenNotificationIsDeleted() throws Exception {
+        String notificationId = createManagerNotification();
+
+        mockMvc.perform(patch("/api/v1/notifications/{notificationId}/read", notificationId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk());
+
+        long deleted = leadNotificationInboxService.deleteExpiredReadNotifications(Instant.now().plus(Duration.ofDays(31)));
+        assertThat(deleted).isEqualTo(1);
+
+        mockMvc.perform(get("/api/v1/notifications")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.totalItems").value(0))
+            .andExpect(jsonPath("$.data.unreadCount").value(0));
     }
 
     @Test
@@ -622,6 +726,25 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
 
     private String bearer(String userId) {
         return "Bearer user:" + userId;
+    }
+
+    private String createManagerNotification() throws Exception {
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "status": "CONTACTED"
+                    }
+                    """))
+            .andExpect(status().isOk());
+
+        MvcResult result = mockMvc.perform(get("/api/v1/notifications")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.totalItems").value(1))
+            .andReturn();
+        return JsonPath.read(result.getResponse().getContentAsString(), "$.data.items[0].notificationId");
     }
 
     private MockHttpSession loginSession(String email) throws Exception {

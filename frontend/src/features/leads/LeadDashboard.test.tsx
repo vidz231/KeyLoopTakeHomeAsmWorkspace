@@ -10,9 +10,12 @@ import {
   leadDetail,
   leadsPage,
   miaManager,
+  notificationsPage,
   referenceData,
+  statusNotification,
   summary,
 } from '@/test/fixtures'
+import type { NotificationListResponse } from '@/features/leads/types'
 
 const requestedPaths: string[] = []
 
@@ -117,10 +120,16 @@ describe('LeadDashboard', () => {
     })
   })
 
-  it('shouldSubscribeToStatusNotificationsWhenDashboardLoads', async () => {
+  it('shouldPrependStreamedNotificationWhenStatusEventArrives', async () => {
     vi.stubGlobal('EventSource', MockEventSource)
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
+    })
+    queryClient.setQueryData<NotificationListResponse>(['notifications'], {
+      ...notificationsPage,
+      items: [],
+      totalItems: 0,
+      unreadCount: 0,
     })
 
     render(
@@ -138,20 +147,11 @@ describe('LeadDashboard', () => {
     })
 
     requestedPaths.length = 0
-    MockEventSource.instances[0].emit('lead-status-changed', {
-      type: 'LEAD_STATUS_CHANGED',
-      notificationId: '95000000-0000-0000-0000-000000000001',
-      leadId: leadDetail.id,
-      customerDisplayName: 'Sam Taylor',
-      vehicleDisplayName: '2025 BMW i4',
-      previousStatus: 'NEW',
-      newStatus: 'CONTACTED',
-      actorUserId: referenceData.salesUsers[0].id,
-      actorDisplayName: 'Alice Sales',
-      changedAt: '2026-06-05T09:00:00Z',
-    })
+    MockEventSource.instances[0].emit('lead-status-changed', statusNotification)
 
     await waitFor(() => {
+      expect(queryClient.getQueryData<NotificationListResponse>(['notifications'])?.items[0])
+        .toEqual(statusNotification)
       expect(requestedPaths).toEqual(
         expect.arrayContaining([
           '/api/v1/leads/dashboard-summary',

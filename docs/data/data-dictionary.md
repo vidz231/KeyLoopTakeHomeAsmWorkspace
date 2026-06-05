@@ -119,6 +119,20 @@ The dictionary below is sourced from Flyway migrations under `src/main/resources
 | `next_follow_up_at` | `timestamptz` | No | API request | None | Optional next follow-up timestamp. |
 | `created_at` | `timestamptz` | Yes | Application timestamp | Index `ix_lead_activities_lead_timeline` | Time the activity row was created. |
 
+## `notifications`
+
+| Column | Type | Required | Default/source | Constraints/indexes | Description |
+|---|---|---|---|---|---|
+| `id` | `uuid` | Yes | Application generated | Primary key | Notification identifier returned by the notification APIs and SSE events. |
+| `recipient_user_id` | `uuid` | Yes | Eligible active staff recipient | FK to `app_users(id) on delete cascade`; index `ix_notifications_recipient_read_created` with `read_at`, `created_at desc` | User who owns the notification. Owner scope is enforced for read actions. |
+| `lead_id` | `uuid` | Yes | Status-changed lead | FK to `leads(id) on delete cascade` | Lead that triggered the notification. |
+| `actor_user_id` | `uuid` | Yes | Authenticated status-change actor | FK to `app_users(id)` | User who changed the lead status. The actor is excluded from recipients. |
+| `type` | `varchar(80)` | Yes | Application notification type | None | Notification type, currently `LEAD_STATUS_CHANGED`. |
+| `payload` | `jsonb` | Yes | Application payload mapper | None | Typed status-change metadata: actor display name, customer, vehicle, previous status, and new status. |
+| `created_at` | `timestamptz` | Yes | Application timestamp | Index `ix_notifications_recipient_read_created` | Time the unread notification was created. |
+| `read_at` | `timestamptz` | No | Set by read API | Index `ix_notifications_recipient_read_created` | Null means unread; non-null means read. |
+| `expires_at` | `timestamptz` | No | `read_at + 30 days` | Partial index `ix_notifications_expires_at where expires_at is not null` | Retention cutoff for read notifications. Unread notifications keep this null. |
+
 ## Constraints And Indexes
 
 - `app_users.role`: one of `WEBSITE_INTEGRATION`, `SALES`, `MANAGER`, `ADMIN`.
@@ -127,4 +141,6 @@ The dictionary below is sourced from Flyway migrations under `src/main/resources
 - `lead_activities.type`: one of `CALL`, `EMAIL`, `SMS`, `NOTE`, `MEETING`.
 - Active assignments are enforced with a partial unique index on `lead_assignments(lead_id) where ended_at is null`.
 - Lead inbox queries are supported by indexes on dealership/status, received date, source, campaign, customer, vehicle, assignment, and activity timeline ordering.
+- Notification inbox queries are supported by `notifications(recipient_user_id, read_at, created_at desc)`.
+- Notification retention cleanup uses the partial `notifications(expires_at)` index and deletes only rows whose `expires_at <= now`.
 - Customers and vehicles remain dealership-scoped to preserve tenant boundaries.

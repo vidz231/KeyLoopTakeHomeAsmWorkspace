@@ -9,15 +9,18 @@ flowchart LR
     Sales --> ViewDetail["View Lead Detail"]
     Sales --> LogActivity["Log Follow-up Activity"]
     Sales --> UpdateStatus["Update Lead Status"]
+    Sales --> ViewNotifications["View Lead Status Notifications"]
     Manager["Manager"] --> ViewInbox
     Manager --> ViewDetail
     Manager --> LogActivity
     Manager --> UpdateStatus
+    Manager --> ViewNotifications
     Manager --> AssignLead["Assign or Reassign Lead"]
     Admin["Admin"] --> ViewInbox
     Admin --> ViewDetail
     Admin --> LogActivity
     Admin --> UpdateStatus
+    Admin --> ViewNotifications
     Admin --> AssignLead
     Admin --> ManageReferenceData["Manage CRM Reference Data"]
 
@@ -26,6 +29,7 @@ flowchart LR
     ViewDetail --> LeadApi
     LogActivity --> LeadApi
     UpdateStatus --> LeadApi
+    ViewNotifications --> LeadApi
     AssignLead --> LeadApi
     ManageReferenceData -.-> CrmSchema["CRM schema + Flyway seed data"]
 ```
@@ -89,6 +93,18 @@ flowchart LR
 | Main success flow | API validates the status, checks access, updates the lead status, touches `updated_at`, and returns the updated `LeadDetailResponse`. |
 | Postconditions | Lead status and `updated_at` reflect the change. |
 | Failure paths | Invalid status returns `400`; unknown lead returns `404`; salesperson outside assignment or dealership returns `403`. |
+
+## View Lead Status Notifications
+
+| Field | Description |
+|---|---|
+| Primary actor | Salesperson, Manager, Admin |
+| Goal | See missed lead status changes and clear notifications after reading them. |
+| Trigger | Actor opens the notification menu, receives a status-change SSE event, marks one notification read, or marks all notifications read. |
+| Preconditions | Caller is authenticated and active; persisted notification rows belong to the caller; status-change recipients are active eligible staff who can read the lead. |
+| Main success flow | API returns the caller's paged notifications with unread count, marks owner-scoped rows read by setting `read_at` and `expires_at`, and streams newly persisted notifications to online recipients. |
+| Postconditions | Unread notifications remain until read; read notifications are retained until their 30-day `expires_at` cleanup cutoff. |
+| Failure paths | Unknown or non-owned notification IDs return `404`; unauthenticated calls return `401`; unsupported roles do not receive persisted status notifications. |
 
 ## Assign or Reassign Lead
 

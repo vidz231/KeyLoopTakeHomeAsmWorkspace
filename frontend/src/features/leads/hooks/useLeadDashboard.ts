@@ -19,7 +19,9 @@ import type {
   CreateLeadActivityRequest,
   CreateLeadRequest,
   LeadFilters,
+  LeadNotificationResponse,
   LeadStatus,
+  NotificationListResponse,
 } from '@/features/leads/types'
 
 export function useLeadDashboard(
@@ -65,12 +67,17 @@ export function useLeadNotifications(currentUserId?: string) {
 
     return subscribeToLeadStatusNotifications((notification) => {
       toast.info(
-        `${notification.actorDisplayName} changed ${notification.customerDisplayName} to ${labelizeNotificationStatus(notification.newStatus)}`,
+        `${notification.payload.actorDisplayName} changed ${notification.payload.customerDisplayName} to ${labelizeNotificationStatus(notification.payload.newStatus)}`,
         {
-          description: notification.vehicleDisplayName,
+          description: notification.payload.vehicleDisplayName,
         },
       )
+      queryClient.setQueryData<NotificationListResponse | undefined>(
+        ['notifications'],
+        (current) => prependNotification(current, notification),
+      )
       void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['notifications'] }),
         queryClient.invalidateQueries({ queryKey: ['leads'] }),
         queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] }),
         queryClient.invalidateQueries({ queryKey: ['lead-detail'] }),
@@ -133,4 +140,25 @@ function labelizeNotificationStatus(status: LeadStatus) {
     .split('_')
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(' ')
+}
+
+function prependNotification(
+  current: NotificationListResponse | undefined,
+  notification: LeadNotificationResponse,
+) {
+  if (!current) {
+    return current
+  }
+  const previous = current.items.find((item) => item.notificationId === notification.notificationId)
+  const previousUnread = previous ? !previous.readAt : false
+  const unreadDelta = Number(!notification.readAt) - Number(previousUnread)
+  return {
+    ...current,
+    items: [
+      notification,
+      ...current.items.filter((item) => item.notificationId !== notification.notificationId),
+    ].slice(0, current.limit),
+    totalItems: previous ? current.totalItems : current.totalItems + 1,
+    unreadCount: Math.max(0, current.unreadCount + unreadDelta),
+  }
 }

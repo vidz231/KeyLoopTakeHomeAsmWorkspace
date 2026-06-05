@@ -1,5 +1,4 @@
 import {
-  BellIcon,
   CalendarDaysIcon,
   CirclePlusIcon,
   InboxIcon,
@@ -17,6 +16,7 @@ import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CreateStaffUserDialog } from '@/features/auth/CreateStaffUserDialog'
 import type { CurrentUserResponse } from '@/features/leads/types'
+import { NotificationDropdown } from './NotificationDropdown'
 
 type AppShellProps = {
   currentUser: CurrentUserResponse
@@ -104,12 +104,7 @@ export function AppShell({
               <span className="font-medium">API: {apiOk ? 'OK' : 'Check'}</span>
               <span className="text-muted-foreground">Spring Boot</span>
             </div>
-            <Tooltip>
-              <TooltipTrigger render={<Button size="icon" variant="outline" aria-label="Notifications" />}>
-                <BellIcon />
-              </TooltipTrigger>
-              <TooltipContent>Notifications</TooltipContent>
-            </Tooltip>
+            <NotificationDropdown />
             <Tooltip>
               <TooltipTrigger render={<Button size="icon" variant="outline" aria-label="Sign out" onClick={onLogout} />}>
                 <LogOutIcon />

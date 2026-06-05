@@ -29,6 +29,7 @@ Acceptance criteria:
 - Given the website integration submits a valid lead, when the lead is created, then the response has `NEW` status, source/campaign links, customer and vehicle details, and documented defaults.
 - Given a manager assigns that lead to a salesperson, when the salesperson opens it, then the active assignment is visible and the salesperson can work the lead.
 - Given the salesperson updates status and logs an activity, when lead detail is fetched, then status and timeline evidence match the REST contract.
+- Given the salesperson updates status, when eligible staff open notifications later, then persisted unread status-change notifications are visible and can be marked read.
 
 ### RBAC And Error Acceptance
 
@@ -52,6 +53,7 @@ Acceptance criteria:
 | FR-006 Lead Status Update | Assigned salesperson updates lead status; invalid status shape returns `400` with `requestId` | Sales, Manager, Admin | `PATCH /api/v1/leads/{leadId}/status` | `givenBusinessLeadLifecycleWhenWebsiteLeadIsCreatedAssignedWorkedAndStatusUpdatedThenResponsesMatchTechnicalDocs`, `givenInvalidRequestsWhenValidationRunsThenBadRequestContainsRequestId` |
 | FR-007 Email And Password Login | Active staff signs in, invalid credentials are rejected, website integration cannot sign in, session writes require CSRF | Staff, Website Integration | `/api/v1/auth/*` | `givenValidCredentialsWhenLoginThenSessionCanAccessCurrentUser`, `givenInvalidCredentialsWhenLoginThenUnauthorizedReturned`, `givenSessionCookieWhenMutatingLeadWithoutCsrfThenForbiddenReturned`, `givenSessionCookieAndCsrfWhenMutatingLeadThenRequestSucceeds`, `shouldAuthenticateStaffUserWhenCredentialsAreValid`, `shouldRejectLoginWhenPasswordIsInvalid`, `shouldRejectWebsiteIntegrationLoginWhenCredentialsAreValid` |
 | FR-008 Admin Staff Account Creation | Admin creates sales/manager accounts; sales users cannot create users; duplicate and disallowed role requests fail | Admin, Sales | `POST /api/v1/users` | `givenAdminSessionWhenCreatingSalesUserThenUserCanLogin`, `givenSalesSessionWhenCreatingUserThenForbiddenReturned`, `shouldCreateSalesUserWhenAdminRequestsValidStaffAccount`, `shouldRejectStaffCreationWhenRoleIsNotAllowed`, `shouldRejectStaffCreationWhenEmailAlreadyExists` |
+| FR-009 Persistent Lead Status Notifications | Status changes create persisted unread rows for eligible staff; read actions set retention fields; owner checks prevent cross-user updates; cleanup deletes expired read rows | Sales, Manager, Admin | `GET /api/v1/notifications`, `PATCH /api/v1/notifications/{notificationId}/read`, `PATCH /api/v1/notifications/read-all`, `GET /api/v1/notifications/stream` | `givenEligibleOfflineUserWhenStatusChangesThenUnreadNotificationIsPersisted`, `givenNotificationOwnerWhenMarkReadThenReadAtAndExpiresAtAreReturned`, `givenDifferentUserWhenMarkReadThenNotificationIsNotModified`, `givenUnreadNotificationsWhenMarkAllReadThenUnreadCountIsZero`, `givenReadNotificationOlderThanThirtyDaysWhenCleanupRunsThenNotificationIsDeleted`, `shouldCreateUnreadNotificationsForEligibleUsersWhenStatusChanges`, `shouldExcludeActorWhenStatusChanges`, `shouldSetReadAtAndExpiresAtWhenNotificationIsMarkedRead`, `shouldMarkAllUnreadNotificationsReadWhenUserRequestsBulkRead`, `shouldDeleteReadNotificationsWhenRetentionWindowHasExpired` |
 | RBAC | Role permissions match dealership and assignment rules | Website Integration, Sales, Manager, Admin | Lead access policy | `DefaultLeadAccessPolicyTest`, lead API authorization scenarios |
 | Request correlation | Provided request IDs are echoed; missing IDs are generated; error bodies carry `requestId`; Datadog trace headers do not break request id behavior | All callers | `RequestLoggingFilter`, `GlobalExceptionHandler` | `givenRequestIdHeaderWhenCallingApiThenResponseEchoesRequestId`, `givenRequestWithoutRequestIdWhenCallingApiThenGeneratedRequestIdIsEchoed`, `givenDatadogTraceHeadersWhenCallingApiThenRequestIdIsStillEchoed`, error-path integration tests |
 | Logging redaction | Request logging does not expose tokens, email, phone, messages, or notes in query strings, including structured JSON request logs | Operators | `LogRedactor`, structured logging | `shouldRedactSensitiveQueryValuesWhenRequestLogged`, `shouldRedactBearerTokenEmailPhoneAndNotesWhenRequestLogged`, `shouldRedactSensitiveValuesWhenJsonRequestLogsAreWritten` |
@@ -78,7 +80,11 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 3. Sales follow-up
    - Given Bob uses `Authorization: Bearer user:20000000-0000-0000-0000-000000000002`, when he fetches detail, updates status to `CONTACTED`, and posts an `EMAIL` activity, then detail shows Bob's active assignment, updated status, and the new activity in the timeline.
 
-4. RBAC and validation failures
+4. Persistent notifications
+   - Given an eligible manager was offline when Bob changed status, when the manager calls `GET /api/v1/notifications?unreadOnly=false&page=0&limit=20`, then the unread notification appears with customer, vehicle, actor, and status transition payload.
+   - Given the manager marks one notification read or marks all read, when the read endpoint succeeds, then unread count is zero and read rows have `readAt` and `expiresAt`.
+
+5. RBAC and validation failures
    - Given Eve from another dealership requests a North dealership lead, when she calls lead detail, then the response is `403` and includes `requestId`.
    - Given a salesperson attempts assignment or a manager assigns to a non-sales user, when the API handles the request, then the response is `403` or `400` respectively with `requestId`.
    - Given invalid JSON enum values or invalid query enum values are submitted, when the API rejects them, then it returns the documented `ApiError` shape with `requestId`.
@@ -114,6 +120,10 @@ flowchart TD
 ```bash
 ./gradlew test
 ./gradlew bootJar
+npm test -- --run
+npm run build
+npm run lint
+git diff --check
 ```
 
 ## Datadog Docker Observability Smoke

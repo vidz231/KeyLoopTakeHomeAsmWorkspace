@@ -49,21 +49,22 @@ sequenceDiagram
     API-->>UI: ApiEnvelope<LeadActivityResponse>
 ```
 
-## Lead Status Online Notifications
+## Lead Status Persistent Notifications
 
 ```mermaid
 flowchart TD
-    Previous["Previous behavior: PATCH status saved the lead and only refreshed the caller UI"]:::modified
-    Stream["Added: React opens GET /api/v1/notifications/stream while authenticated"]:::added
-    Capture["Modified: LeadService captures previous status before save"]:::modified
-    Save["Modified: LeadService saves new status through LeadPort"]:::modified
-    Recipients["Added: Notification service checks online user IDs through AppUserPort and LeadAccessPolicy"]:::added
-    Deliver["Added: Online notification port sends SSE to permitted non-actor sessions"]:::added
-    Offline["Removed logic: none; no offline notification table or queue"]:::removed
+    Old["Previous behavior: status change only delivered online SSE notification"]:::modified
+    Persist["Added: create persisted notification rows with JSONB payload"]:::added
+    Resolve["Modified: recipients are all eligible users, not only online users"]:::modified
+    Stream["Modified: online users receive persisted notification over SSE"]:::modified
+    Inbox["Added: bell menu loads unread/read notifications from API"]:::added
+    Read["Added: mark one or all notifications read"]:::added
+    Cleanup["Added: delete read notifications 30 days after read_at"]:::added
+    Removed["Removed logic: none; online-only notification storage is superseded"]:::removed
 
-    Previous --> Capture --> Save --> Recipients --> Deliver
-    Stream --> Deliver
-    Offline -. online-only scope .-> Recipients
+    Old --> Persist --> Resolve --> Stream
+    Persist --> Inbox --> Read --> Cleanup
+    Removed -. superseded by persistence .-> Persist
 
     classDef removed fill:#fee2e2,stroke:#ef4444,color:#7f1d1d
     classDef added fill:#dcfce7,stroke:#22c55e,color:#14532d

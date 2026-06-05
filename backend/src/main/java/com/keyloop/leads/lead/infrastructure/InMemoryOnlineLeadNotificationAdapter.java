@@ -1,6 +1,6 @@
 package com.keyloop.leads.lead.infrastructure;
 
-import com.keyloop.leads.lead.application.contract.LeadNotificationContracts.LeadStatusChangedNotification;
+import com.keyloop.leads.lead.application.contract.LeadNotificationContracts.LeadNotificationResponse;
 import com.keyloop.leads.lead.application.port.OnlineLeadNotificationPort;
 import java.io.IOException;
 import java.util.Set;
@@ -27,7 +27,7 @@ public class InMemoryOnlineLeadNotificationAdapter implements OnlineLeadNotifica
     }
 
     @Override
-    public void send(UUID userId, LeadStatusChangedNotification notification) {
+    public void send(UUID userId, LeadNotificationResponse notification) {
         for (LeadNotificationSink sink : sinksByUserId.getOrDefault(userId, new CopyOnWriteArraySet<>())) {
             try {
                 sink.send(notification);

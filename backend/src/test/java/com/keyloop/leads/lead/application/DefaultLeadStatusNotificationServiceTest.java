@@ -1,31 +1,33 @@
 package com.keyloop.leads.lead.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.keyloop.leads.lead.application.contract.LeadNotificationContracts.LeadStatusChangedNotification;
 import com.keyloop.leads.lead.application.port.AppUserPort;
+import com.keyloop.leads.lead.application.port.LeadNotificationPort;
 import com.keyloop.leads.lead.application.port.OnlineLeadNotificationPort;
 import com.keyloop.leads.lead.domain.AppUser;
 import com.keyloop.leads.lead.domain.Customer;
 import com.keyloop.leads.lead.domain.Dealership;
 import com.keyloop.leads.lead.domain.Lead;
+import com.keyloop.leads.lead.domain.LeadNotification;
 import com.keyloop.leads.lead.domain.LeadStatus;
 import com.keyloop.leads.lead.domain.UserRole;
 import com.keyloop.leads.lead.domain.Vehicle;
-import java.util.Optional;
-import java.util.Set;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -37,53 +39,68 @@ class DefaultLeadStatusNotificationServiceTest {
     private static final UUID ACTOR_ID = UUID.fromString("20000000-0000-0000-0000-000000000001");
     private static final UUID MANAGER_ID = UUID.fromString("20000000-0000-0000-0000-000000000003");
     private static final UUID UNASSIGNED_SALES_ID = UUID.fromString("20000000-0000-0000-0000-000000000002");
+    private static final UUID ADMIN_ID = UUID.fromString("20000000-0000-0000-0000-000000000004");
+    private static final Instant NOW = Instant.parse("2026-06-05T09:00:00Z");
 
     @Mock AppUserPort appUserPort;
     @Mock LeadAccessPolicy leadAccessPolicy;
+    @Mock LeadNotificationPort leadNotificationPort;
     @Mock OnlineLeadNotificationPort onlineLeadNotificationPort;
-    @InjectMocks DefaultLeadStatusNotificationService service;
 
     @Test
-    void shouldSendStatusNotificationToOnlineUsersWithLeadAccessWhenStatusChanges() {
+    void shouldCreateUnreadNotificationsForEligibleUsersWhenStatusChanges() {
         AppUser actor = user(ACTOR_ID, UserRole.SALES);
         AppUser manager = user(MANAGER_ID, UserRole.MANAGER);
+        AppUser admin = user(ADMIN_ID, UserRole.ADMIN);
         AppUser unassignedSalesperson = user(UNASSIGNED_SALES_ID, UserRole.SALES);
         Lead lead = lead(LeadStatus.CONTACTED);
-        when(onlineLeadNotificationPort.onlineUserIds()).thenReturn(Set.of(ACTOR_ID, MANAGER_ID, UNASSIGNED_SALES_ID));
-        when(appUserPort.findActiveByIdAndDealership(MANAGER_ID, DEALERSHIP_ID)).thenReturn(Optional.of(manager));
-        when(appUserPort.findActiveByIdAndDealership(UNASSIGNED_SALES_ID, DEALERSHIP_ID)).thenReturn(Optional.of(unassignedSalesperson));
+        when(appUserPort.findActiveStaffByDealership(DEALERSHIP_ID)).thenReturn(List.of(actor, manager, admin, unassignedSalesperson));
         when(leadAccessPolicy.canReadLead(manager, lead)).thenReturn(true);
+        when(leadAccessPolicy.canReadLead(admin, lead)).thenReturn(true);
         when(leadAccessPolicy.canReadLead(unassignedSalesperson, lead)).thenReturn(false);
+        when(leadNotificationPort.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        service.notifyStatusChanged(actor, lead, LeadStatus.NEW);
+        service().notifyStatusChanged(actor, lead, LeadStatus.NEW);
 
-        ArgumentCaptor<LeadStatusChangedNotification> notificationCaptor =
-            ArgumentCaptor.forClass(LeadStatusChangedNotification.class);
-        verify(onlineLeadNotificationPort).send(eq(MANAGER_ID), notificationCaptor.capture());
-        verify(onlineLeadNotificationPort, never()).send(eq(ACTOR_ID), notificationCaptor.capture());
-        verify(onlineLeadNotificationPort, never()).send(eq(UNASSIGNED_SALES_ID), notificationCaptor.capture());
-        LeadStatusChangedNotification notification = notificationCaptor.getValue();
-        assertThat(notification.type()).isEqualTo("LEAD_STATUS_CHANGED");
-        assertThat(notification.leadId()).isEqualTo(LEAD_ID);
-        assertThat(notification.customerDisplayName()).isEqualTo("Sam Taylor");
-        assertThat(notification.vehicleDisplayName()).isEqualTo("2025 BMW i4");
-        assertThat(notification.previousStatus()).isEqualTo(LeadStatus.NEW);
-        assertThat(notification.newStatus()).isEqualTo(LeadStatus.CONTACTED);
-        assertThat(notification.actorUserId()).isEqualTo(ACTOR_ID);
-        assertThat(notification.actorDisplayName()).isEqualTo("Alice Sales");
-        assertThat(notification.changedAt()).isNotNull();
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<LeadNotification>> notificationCaptor = ArgumentCaptor.forClass(List.class);
+        verify(leadNotificationPort).saveAll(notificationCaptor.capture());
+        assertThat(notificationCaptor.getValue())
+            .hasSize(2)
+            .extracting(notification -> notification.getRecipient().getId())
+            .containsExactly(MANAGER_ID, ADMIN_ID);
+        assertThat(notificationCaptor.getValue()).allSatisfy(notification -> {
+            assertThat(notification.getType()).isEqualTo("LEAD_STATUS_CHANGED");
+            assertThat(notification.getReadAt()).isNull();
+            assertThat(notification.getExpiresAt()).isNull();
+            assertThat(notification.getCreatedAt()).isEqualTo(NOW);
+            assertThat(notification.getPayload())
+                .containsEntry("customerDisplayName", "Sam Taylor")
+                .containsEntry("vehicleDisplayName", "2025 BMW i4")
+                .containsEntry("previousStatus", "NEW")
+                .containsEntry("newStatus", "CONTACTED")
+                .containsEntry("actorDisplayName", "Alice Sales");
+        });
+        verify(onlineLeadNotificationPort).send(eq(MANAGER_ID), any());
+        verify(onlineLeadNotificationPort).send(eq(ADMIN_ID), any());
+        verify(onlineLeadNotificationPort, never()).send(eq(ACTOR_ID), any());
+        verify(onlineLeadNotificationPort, never()).send(eq(UNASSIGNED_SALES_ID), any());
     }
 
     @Test
-    void shouldSkipStatusNotificationWhenOnlyActorIsOnline() {
+    void shouldExcludeActorWhenStatusChanges() {
         AppUser actor = user(ACTOR_ID, UserRole.SALES);
         Lead lead = lead(LeadStatus.CONTACTED);
-        when(onlineLeadNotificationPort.onlineUserIds()).thenReturn(Set.of(ACTOR_ID));
+        when(appUserPort.findActiveStaffByDealership(DEALERSHIP_ID)).thenReturn(List.of(actor));
+        when(leadNotificationPort.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        service.notifyStatusChanged(actor, lead, LeadStatus.NEW);
+        service().notifyStatusChanged(actor, lead, LeadStatus.NEW);
 
-        verifyNoInteractions(appUserPort, leadAccessPolicy);
-        verify(onlineLeadNotificationPort, never()).send(eq(ACTOR_ID), org.mockito.ArgumentMatchers.any());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<LeadNotification>> notificationCaptor = ArgumentCaptor.forClass(List.class);
+        verify(leadNotificationPort).saveAll(notificationCaptor.capture());
+        assertThat(notificationCaptor.getValue()).isEmpty();
+        verify(onlineLeadNotificationPort, never()).send(eq(ACTOR_ID), any());
     }
 
     private AppUser user(UUID userId, UserRole role) {
@@ -92,9 +109,19 @@ class DefaultLeadStatusNotificationServiceTest {
         AppUser user = mock(AppUser.class);
         lenient().when(user.getId()).thenReturn(userId);
         lenient().when(user.getRole()).thenReturn(role);
-        lenient().when(user.getDisplayName()).thenReturn(userId.equals(ACTOR_ID) ? "Alice Sales" : "Mia Manager");
+        lenient().when(user.getDisplayName()).thenReturn(displayName(userId));
         lenient().when(user.getDealership()).thenReturn(dealership);
         return user;
+    }
+
+    private String displayName(UUID userId) {
+        if (userId.equals(ACTOR_ID)) {
+            return "Alice Sales";
+        }
+        if (userId.equals(ADMIN_ID)) {
+            return "Andy Admin";
+        }
+        return "Mia Manager";
     }
 
     private Lead lead(LeadStatus status) {
@@ -114,5 +141,16 @@ class DefaultLeadStatusNotificationServiceTest {
         lenient().when(lead.getVehicle()).thenReturn(vehicle);
         lenient().when(lead.getStatus()).thenReturn(status);
         return lead;
+    }
+
+    private DefaultLeadStatusNotificationService service() {
+        return new DefaultLeadStatusNotificationService(
+            appUserPort,
+            leadAccessPolicy,
+            leadNotificationPort,
+            onlineLeadNotificationPort,
+            new LeadNotificationResponseMapper(),
+            Clock.fixed(NOW, ZoneOffset.UTC)
+        );
     }
 }
