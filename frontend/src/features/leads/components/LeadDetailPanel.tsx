@@ -41,13 +41,13 @@ import type {
   LeadStatus,
   ReferenceDataResponse,
 } from '@/features/leads/types'
-import { statusOptionsForLead } from '@/features/leads/status-transitions'
 import { PriorityBadge, StatusBadge } from './StatusBadge'
 
 type LeadDetailPanelProps = {
   lead?: LeadDetailResponse
   referenceData?: ReferenceDataResponse
   canAssign: boolean
+  canUpdateStatus: boolean
   isBusy?: boolean
   className?: string
   onStatusChange: (leadId: string, status: LeadStatus, reason?: string) => void
@@ -61,6 +61,7 @@ export function LeadDetailPanel({
   lead,
   referenceData,
   canAssign,
+  canUpdateStatus,
   isBusy,
   className,
   onStatusChange,
@@ -96,6 +97,7 @@ export function LeadDetailPanel({
       </Card>
     )
   }
+
   return (
     <Card className={cn('rounded-lg', className)}>
       <CardHeader className="flex flex-col gap-3 border-b">
@@ -175,6 +177,7 @@ export function LeadDetailPanel({
               key={`${lead.id}-${lead.status}`}
               lead={lead}
               statusOptions={allStatusOptions}
+              canUpdateStatus={canUpdateStatus}
               isBusy={isBusy}
               onStatusChange={onStatusChange}
             />
@@ -272,6 +275,7 @@ export function LeadDetailPanel({
 type ChangeLeadStatusDialogProps = {
   lead: LeadDetailResponse
   statusOptions: ReferenceDataResponse['statuses']
+  canUpdateStatus: boolean
   isBusy?: boolean
   onStatusChange: (leadId: string, status: LeadStatus, reason?: string) => void
 }
@@ -297,21 +301,28 @@ const closedStatusDialogState: StatusDialogState = {
 function ChangeLeadStatusDialog({
   lead,
   statusOptions,
+  canUpdateStatus,
   isBusy,
   onStatusChange,
 }: ChangeLeadStatusDialogProps) {
   const [dialogState, setDialogState] = useState<StatusDialogState>(closedStatusDialogState)
-  const allowedStatusOptions = useMemo(
-    () => statusOptionsForLead(lead.status, statusOptions),
-    [lead.status, statusOptions],
-  )
+  const allowedStatusOptions = statusOptions.length > 0
+    ? statusOptions
+    : [{ value: lead.status, label: labelize(lead.status) }]
   const selectedStatus = dialogState.selectedStatus ?? lead.status
 
   const handleOpenChange = (nextOpen: boolean) => {
+    if (!canUpdateStatus) {
+      setDialogState(closedStatusDialogState)
+      return
+    }
     setDialogState(nextOpen ? { open: true, reason: '' } : closedStatusDialogState)
   }
 
   const submitStatus = () => {
+    if (!canUpdateStatus) {
+      return
+    }
     if (selectedStatus === lead.status) {
       setDialogState(closedStatusDialogState)
       return
@@ -338,6 +349,9 @@ function ChangeLeadStatusDialog({
   }
 
   const confirmStatusChange = () => {
+    if (!canUpdateStatus) {
+      return
+    }
     if (!dialogState.pendingConfirmation) {
       return
     }
@@ -352,7 +366,7 @@ function ChangeLeadStatusDialog({
   return (
     <>
       <Dialog open={dialogState.open} onOpenChange={handleOpenChange}>
-        <DialogTrigger render={<Button variant="outline" />}>
+        <DialogTrigger render={<Button variant="outline" disabled={!canUpdateStatus} />}>
           <ClipboardListIcon data-icon="inline-start" />
           Change Status
         </DialogTrigger>
@@ -366,6 +380,9 @@ function ChangeLeadStatusDialog({
               <Select
                 value={selectedStatus}
                 onValueChange={(next) => {
+                  if (!canUpdateStatus) {
+                    return
+                  }
                   setDialogState((current) => ({
                     ...current,
                     selectedStatus: String(next) as LeadStatus,
@@ -376,6 +393,7 @@ function ChangeLeadStatusDialog({
                   label: status.label,
                   value: status.value,
                 }))}
+                disabled={!canUpdateStatus}
               >
                 <SelectTrigger className="w-full" aria-label="Lead status">
                   <SelectValue />
@@ -398,6 +416,9 @@ function ChangeLeadStatusDialog({
                 aria-invalid={Boolean(dialogState.reasonError)}
                 value={dialogState.reason}
                 onChange={(event) => {
+                  if (!canUpdateStatus) {
+                    return
+                  }
                   setDialogState((current) => ({
                     ...current,
                     reason: event.target.value,
@@ -405,6 +426,7 @@ function ChangeLeadStatusDialog({
                   }))
                 }}
                 placeholder="Optional reason for status change"
+                disabled={!canUpdateStatus}
               />
               {dialogState.reasonError && (
                 <span className="text-sm text-destructive" role="alert">
@@ -415,7 +437,7 @@ function ChangeLeadStatusDialog({
           </div>
           <DialogFooter>
             <Button
-              disabled={isBusy || selectedStatus === lead.status}
+              disabled={!canUpdateStatus || isBusy || selectedStatus === lead.status}
               onClick={submitStatus}
             >
               <CheckIcon data-icon="inline-start" />

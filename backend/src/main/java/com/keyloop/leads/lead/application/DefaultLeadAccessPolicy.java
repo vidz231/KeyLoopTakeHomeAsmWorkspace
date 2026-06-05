@@ -42,7 +42,7 @@ public class DefaultLeadAccessPolicy implements LeadAccessPolicy {
 
     @Override
     public boolean canUpdateStatus(AppUser user, Lead lead) {
-        return canReadLead(user, lead) && user.getRole() != UserRole.WEBSITE_INTEGRATION;
+        return sameDealership(user, lead) && (user.getRole() == UserRole.MANAGER || user.getRole() == UserRole.ADMIN);
     }
 
     private boolean sameDealership(AppUser user, Lead lead) {

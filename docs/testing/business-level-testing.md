@@ -28,10 +28,11 @@ Acceptance criteria:
 
 - Given the website integration submits a valid lead, when the lead is created, then the response has `NEW` status, source/campaign links, customer and vehicle details, and documented defaults.
 - Given a manager assigns that lead to a salesperson, when the salesperson opens it, then the active assignment is visible and the salesperson can work the lead.
-- Given the salesperson updates status through a valid funnel transition with an optional reason and logs an activity, when lead detail is fetched, then status, status-change audit evidence, and timeline evidence match the REST contract.
-- Given the salesperson skips the funnel, moves backwards, or reopens a closed lead, when the API validates the status transition, then it returns `400` and keeps the previous status.
-- Given the salesperson updates status, when eligible staff open notifications later, then persisted unread status-change notifications are visible and can be marked read.
+- Given the salesperson logs a customer-contact follow-up on a `NEW` lead, when lead detail is fetched, then status automatically becomes `CONTACTED` with status-change audit evidence.
 - Given the salesperson schedules and completes follow-up work through activity logging, when due queues and detail are fetched, then open/completed follow-up task state matches the activity evidence.
+- Given the salesperson logs a note or follows up a closed lead, when lead detail is fetched, then the lead is not automatically reopened or reset.
+- Given a manager or admin manually updates status, when lead detail is fetched, then the requested valid status, optional reason, audit row, and notification evidence match the REST contract.
+- Given a salesperson attempts a manual status update, when authorization runs, then the API returns `403` and keeps the previous status.
 
 ### RBAC And Error Acceptance
 
@@ -41,7 +42,7 @@ Acceptance criteria:
 
 - Given a salesperson calls the inbox, when they have assigned leads, then only their assigned dealership-visible leads are returned.
 - Given a manager calls the inbox, when dealership leads exist, then all dealership leads are returned.
-- Given an invalid request body, invalid enum, invalid query value, invalid status transition, forbidden access, or invalid assignment target, when the API rejects it, then the response includes `requestId`.
+- Given an invalid request body, invalid enum, invalid query value, forbidden access, or invalid assignment target, when the API rejects it, then the response includes `requestId`.
 
 ## Traceability Matrix
 
@@ -49,10 +50,10 @@ Acceptance criteria:
 |---|---|---|---|---|
 | FR-001 Lead Inbox | Assigned salesperson and dealership manager inbox visibility; filtered inbox contract; last activity, next follow-up, and due follow-up queue fields | Sales, Manager | `GET /api/v1/leads` | `givenAssignedLeadWhenSalespersonRequestsInboxThenLeadIsReturned`, `givenDealershipLeadWhenManagerRequestsInboxThenAllDealershipLeadsAreReturned`, `givenLeadActivitiesWhenInboxLoadedThenLastActivityAndNextFollowUpAreReturned`, `givenOpenFollowUpDueWhenInboxFilteredThenLeadIsReturnedAndSummaryCountMatches`, `givenSalespersonRequestsDueFollowUpsWhenLeadIsNotAssignedThenLeadIsNotReturned`, `givenInboxFiltersWhenAppliedThenPagedResponseMatchesRestContract`, `shouldReturnAssignedLeadsWhenSalespersonRequestsInbox`, `shouldReturnDealershipLeadsWhenManagerRequestsInbox`, `shouldFilterDueFollowUpsWhenDueFilterRequested` |
 | FR-002 Lead Detail And Activity Timeline | Authorized detail includes aggregate, chronological activities, open/completed follow-ups, status-change audit rows, and cross-dealership denial includes `requestId` | Sales, Manager | `GET /api/v1/leads/{leadId}` | `givenLeadWithActivitiesWhenDetailsRequestedThenActivitiesAreChronological`, `givenActivityWithNextFollowUpWhenPostedThenOpenFollowUpIsReturnedInLeadDetail`, `givenStatusChangeActivityWhenDetailFetchedThenPreviousAndNewStatusAreReturned`, `givenUnauthorizedUserWhenAccessingOtherDealershipLeadThenForbiddenReturnedWithRequestId`, `shouldOrderActivitiesChronologicallyWhenLeadDetailsRequested`, `shouldMapStatusChangeFieldsWhenActivityResponseBuilt`, `shouldRejectLeadAccessWhenUserOutsideDealership` |
-| FR-003 Follow-Up Activity Logging | Valid activity persists and appears in detail; next follow-up creates an open task; completion requires activity evidence; invalid activity returns `400` and duplicate completion returns `409` | Sales, Manager, Admin | `POST /api/v1/leads/{leadId}/activities` | `givenValidActivityWhenPostedThenActivityIsPersistedAndVisibleInDetails`, `givenOpenFollowUpWhenCompletedByLoggedActivityThenTaskIsCompletedAndTimelineContainsActivity`, `givenInvalidActivityWhenPostedThenBadRequestReturnedWithRequestId`, `givenInvalidRequestsWhenValidationRunsThenBadRequestContainsRequestId`, `shouldPersistActivityAndTouchLeadWhenValidActivityLogged`, `shouldCreateOpenFollowUpWhenActivitySchedulesNextFollowUp`, `shouldCompleteOpenFollowUpWhenActivityReferencesFollowUp`, `shouldRejectFollowUpCompletionWhenFollowUpAlreadyCompleted` |
+| FR-003 Follow-Up Activity Logging | Valid activity persists and appears in detail; next follow-up creates an open task; completion requires activity evidence; contact activity advances only `NEW` leads to `CONTACTED`; notes and existing statuses do not restart lifecycle; invalid activity returns `400` and duplicate completion returns `409` | Sales, Manager, Admin | `POST /api/v1/leads/{leadId}/activities` | `givenValidActivityWhenPostedThenActivityIsPersistedAndVisibleInDetails`, `givenOpenFollowUpWhenCompletedByLoggedActivityThenTaskIsCompletedAndTimelineContainsActivity`, `givenOpenFollowUpWhenCompletedWithNextFollowUpThenOldTaskIsCompletedAndNewTaskIsOpen`, `givenNewAssignedLeadWhenSalespersonLogsCallThenStatusAutomaticallyBecomesContacted`, `givenNewAssignedLeadWhenSalespersonLogsNoteThenStatusRemainsNew`, `givenClosedLeadWhenFollowUpActivityPostedThenStatusIsNotReopened`, `givenInvalidActivityWhenPostedThenBadRequestReturnedWithRequestId`, `givenInvalidRequestsWhenValidationRunsThenBadRequestContainsRequestId`, `shouldPersistActivityAndTouchLeadWhenValidActivityLogged`, `shouldCreateOpenFollowUpWhenActivitySchedulesNextFollowUp`, `shouldCompleteOpenFollowUpWhenActivityReferencesFollowUp`, `shouldCreateNewOpenFollowUpWhenCompletingFollowUpSchedulesNextFollowUp`, `shouldRejectFollowUpCompletionWhenFollowUpAlreadyCompleted`, `shouldUpdateLeadStatusWhenContactActivityLoggedForNewLead`, `shouldAdvanceNewLeadToContactedWhenCustomerContactActivityLogged`, `shouldKeepNewLeadStatusWhenNoteActivityLogged`, `shouldPreserveExistingPipelineStatusWhenFollowUpActivityLogged` |
 | FR-004 Lead Assignment And Reassignment | Manager reassigns lead; salesperson assignment attempt denied; invalid target rejected | Manager, Admin, Sales | `PATCH /api/v1/leads/{leadId}/assignment` | `givenManagerAssignsLeadWhenLeadAlreadyAssignedThenPreviousAssignmentIsClosedAndNewAssignmentIsActive`, `givenSalespersonAttemptsAssignmentWhenAuthorizationRunsThenForbiddenReturned`, `givenInvalidAssignmentTargetWhenManagerAssignsLeadThenBadRequestReturnedWithRequestId`, `shouldCreateAssignmentHistoryWhenManagerAssignsLead`, `shouldRejectAssignmentWhenAssigneeIsInactiveOutsideDealershipOrMissing`, `shouldRejectAssignmentWhenAssigneeIsNotSales` |
 | FR-005 Website Lead Creation | Website lead creates CRM aggregate, reuses matching customer, and applies defaults | Website Integration, Manager, Admin | `POST /api/v1/leads` | `givenIncomingWebsiteLeadWhenCreatedThenCustomerVehicleCampaignSourceAreLinked`, `givenBusinessLeadLifecycleWhenWebsiteLeadIsCreatedAssignedWorkedAndStatusUpdatedThenResponsesMatchTechnicalDocs`, `shouldReuseExistingCustomerWhenEmailMatchesWithinDealership`, `shouldDefaultPriorityAndReceivedAtWhenCreateLeadOmitsOptionalValues`, `shouldRejectLeadCreationWhenCallerCannotCreateWebsiteLead`, `shouldRejectCrossDealershipCampaignWhenCreatingLead` |
-| FR-006 Lead Status Update | Assigned salesperson updates lead status through the sales funnel; status changes create timeline audit rows; same-status updates avoid duplicate audit noise; invalid transitions and invalid status shape return `400` with `requestId` | Sales, Manager, Admin | `PATCH /api/v1/leads/{leadId}/status` | `givenNewLeadWhenStatusChangesToContactedThenLeadIsUpdated`, `givenQualifiedLeadWhenStatusChangesDirectlyToClosedWonThenBadRequestReturnedAndStatusRemains`, `givenClosedLeadWhenStatusChangesThenBadRequestReturnedAndStatusRemains`, `givenActiveLeadWhenStatusChangesToClosedLostThenLeadIsClosedLost`, `givenSameStatusWhenStatusUpdateRunsThenNoDuplicateStatusActivityIsCreated`, `givenUnauthorizedUserWhenStatusUpdateRunsThenForbiddenReturnedAndTimelineUnchanged`, `givenBusinessLeadLifecycleWhenWebsiteLeadIsCreatedAssignedWorkedAndStatusUpdatedThenResponsesMatchTechnicalDocs`, `givenInvalidRequestsWhenValidationRunsThenBadRequestContainsRequestId`, `shouldAllowNextStatusWhenTransitionFollowsSalesFunnel`, `shouldAllowClosedLostWhenLeadIsActive`, `shouldRejectClosedWonWhenAppointmentHasNotBeenSet`, `shouldRejectStatusChangeWhenLeadIsClosed`, `shouldCreateStatusChangeActivityWhenStatusChanges`, `shouldSkipStatusChangeActivityWhenStatusIsUnchanged`, `shouldRejectStatusChangeWhenUserCannotUpdateLead` |
+| FR-006 Lead Status Update | Manager/admin manually updates, corrects, closes, or reopens lead status; status changes create timeline audit rows; same-status updates avoid duplicate audit noise; salesperson manual status updates are forbidden | Manager, Admin, Sales | `PATCH /api/v1/leads/{leadId}/status` | `givenDealershipLeadWhenManagerPatchesStatusThenStatusIsUpdated`, `givenManagerReopensClosedLeadWhenStatusPatchedThenStatusIsUpdated`, `givenAssignedLeadWhenSalespersonPatchesStatusThenForbiddenReturned`, `givenActiveLeadWhenStatusChangesToClosedLostThenLeadIsClosedLost`, `givenSameStatusWhenStatusUpdateRunsThenNoDuplicateStatusActivityIsCreated`, `givenUnauthorizedUserWhenStatusUpdateRunsThenForbiddenReturnedAndTimelineUnchanged`, `givenBusinessLeadLifecycleWhenWebsiteLeadIsCreatedAssignedWorkedAndStatusUpdatedThenResponsesMatchTechnicalDocs`, `givenInvalidRequestsWhenValidationRunsThenBadRequestContainsRequestId`, `shouldCreateStatusChangeActivityWhenStatusChanges`, `shouldSkipStatusChangeActivityWhenStatusIsUnchanged`, `shouldRejectStatusChangeWhenUserCannotUpdateLead`, `shouldRejectStatusUpdateWhenSalespersonRequestsManualStatusChange`, `shouldAllowStatusUpdateWhenManagerOrAdminRequestsManualStatusChange` |
 | FR-007 Email And Password Login | Active staff signs in, invalid credentials are rejected, website integration cannot sign in, session writes require CSRF | Staff, Website Integration | `/api/v1/auth/*` | `givenValidCredentialsWhenLoginThenSessionCanAccessCurrentUser`, `givenInvalidCredentialsWhenLoginThenUnauthorizedReturned`, `givenSessionCookieWhenMutatingLeadWithoutCsrfThenForbiddenReturned`, `givenSessionCookieAndCsrfWhenMutatingLeadThenRequestSucceeds`, `shouldAuthenticateStaffUserWhenCredentialsAreValid`, `shouldRejectLoginWhenPasswordIsInvalid`, `shouldRejectWebsiteIntegrationLoginWhenCredentialsAreValid` |
 | FR-008 Admin Staff Account Creation | Admin creates sales/manager accounts; sales users cannot create users; duplicate and disallowed role requests fail | Admin, Sales | `POST /api/v1/users` | `givenAdminSessionWhenCreatingSalesUserThenUserCanLogin`, `givenSalesSessionWhenCreatingUserThenForbiddenReturned`, `shouldCreateSalesUserWhenAdminRequestsValidStaffAccount`, `shouldRejectStaffCreationWhenRoleIsNotAllowed`, `shouldRejectStaffCreationWhenEmailAlreadyExists` |
 | FR-009 Persistent Lead Status Notifications | Status changes create persisted unread rows for eligible staff; read actions set retention fields; owner checks prevent cross-user updates; cleanup deletes expired read rows | Sales, Manager, Admin | `GET /api/v1/notifications`, `PATCH /api/v1/notifications/{notificationId}/read`, `PATCH /api/v1/notifications/read-all`, `GET /api/v1/notifications/stream` | `givenEligibleOfflineUserWhenStatusChangesThenUnreadNotificationIsPersisted`, `givenNotificationOwnerWhenMarkReadThenReadAtAndExpiresAtAreReturned`, `givenDifferentUserWhenMarkReadThenNotificationIsNotModified`, `givenUnreadNotificationsWhenMarkAllReadThenUnreadCountIsZero`, `givenReadNotificationOlderThanThirtyDaysWhenCleanupRunsThenNotificationIsDeleted`, `shouldCreateUnreadNotificationsForEligibleUsersWhenStatusChanges`, `shouldExcludeActorWhenStatusChanges`, `shouldSetReadAtAndExpiresAtWhenNotificationIsMarkedRead`, `shouldMarkAllUnreadNotificationsReadWhenUserRequestsBulkRead`, `shouldDeleteReadNotificationsWhenRetentionWindowHasExpired` |
@@ -80,16 +81,16 @@ SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
    - Given `Mia Manager` uses `Authorization: Bearer user:20000000-0000-0000-0000-000000000003`, when she patches `/api/v1/leads/{leadId}/assignment` with Bob's salesperson ID, then the returned active assignment belongs to Bob and has no `endedAt`.
 
 3. Sales follow-up
-   - Given Bob uses `Authorization: Bearer user:20000000-0000-0000-0000-000000000002`, when he fetches detail, updates status from `NEW` to `CONTACTED` with a reason, posts an `EMAIL` activity with `nextFollowUpAt`, filters `GET /api/v1/leads?followUpDue=true`, and later completes the follow-up by logging a call with `completedFollowUpId`, then detail shows Bob's active assignment, updated status, `STATUS_CHANGE` audit row, open/completed follow-up task state, and the activities in the timeline.
+   - Given Bob uses `Authorization: Bearer user:20000000-0000-0000-0000-000000000002`, when he fetches detail, posts an `EMAIL` activity with `nextFollowUpAt`, filters `GET /api/v1/leads?followUpDue=true`, and later completes the follow-up by logging a call with `completedFollowUpId`, then detail shows Bob's active assignment, status automatically moved from `NEW` to `CONTACTED`, a `STATUS_CHANGE` audit row, open/completed follow-up task state, and the activities in the timeline.
 
 4. Persistent notifications
-   - Given an eligible manager was offline when Bob changed status, when the manager calls `GET /api/v1/notifications?unreadOnly=false&page=0&limit=20`, then the unread notification appears with customer, vehicle, actor, and status transition payload.
+   - Given an eligible manager was offline when Bob's contact activity changed status, when the manager calls `GET /api/v1/notifications?unreadOnly=false&page=0&limit=20`, then the unread notification appears with customer, vehicle, actor, and status transition payload.
    - Given the manager marks one notification read or marks all read, when the read endpoint succeeds, then unread count is zero and read rows have `readAt` and `expiresAt`.
 
 5. RBAC and validation failures
    - Given Eve from another dealership requests a North dealership lead, when she calls lead detail, then the response is `403` and includes `requestId`.
-   - Given a salesperson attempts assignment or a manager assigns to a non-sales user, when the API handles the request, then the response is `403` or `400` respectively with `requestId`.
-   - Given invalid JSON enum values, invalid query enum values, or invalid status transitions are submitted, when the API rejects them, then it returns the documented `ApiError` shape with `requestId`.
+   - Given a salesperson attempts assignment or manual status update, or a manager assigns to a non-sales user, when the API handles the request, then the response is `403` or `400` respectively with `requestId`.
+   - Given invalid JSON enum values or invalid query enum values are submitted, when the API rejects them, then it returns the documented `ApiError` shape with `requestId`.
 
 Stop local infrastructure after the walkthrough:
 
@@ -117,19 +118,22 @@ flowchart TD
     classDef modified fill:#fff3cd,stroke:#b54708,color:#7a2e0e
 ```
 
-## Lead Status Transition Diagram
+## Follow-Up Driven Status Lifecycle Diagram
 
 ```mermaid
 flowchart TD
-    Current["Modified: status update previously checked auth and accepted any valid enum"]:::modified
-    Removed["Removed: arbitrary enum-to-enum status assignment"]:::removed
-    Policy["Added: sales-funnel LeadStatusTransitionPolicy"]:::added
-    Service["Modified: DefaultLeadService validates current status to requested status before save"]:::modified
-    Error["Added: invalid transition returns documented 400 ApiError"]:::added
-    DocsTests["Added: docs and tests for allowed, skipped, terminal, and closed-lost transitions"]:::added
+    OldSalesPatch["Previous: SALES could manually PATCH lead status"]:::removed
+    OldActivity["Previous: activity saved and only touched updated_at"]:::modified
+    NewPolicy["Added: LeadStatusLifecyclePolicy"]:::added
+    AutoContact["Added: NEW + CALL/EMAIL/SMS/MEETING becomes CONTACTED"]:::added
+    NoteNoChange["Added: NOTE and non-NEW statuses do not auto-change status"]:::added
+    ManagerPatch["Modified: manual PATCH status limited to MANAGER/ADMIN"]:::modified
+    UiRoleGate["Modified: UI status control follows manager/admin permission"]:::modified
 
-    Current --> Policy --> Service --> Error --> DocsTests
-    Removed -. replaced by .-> Policy
+    OldSalesPatch --> ManagerPatch
+    OldActivity --> NewPolicy --> AutoContact
+    NewPolicy --> NoteNoChange
+    ManagerPatch --> UiRoleGate
 
     classDef removed fill:#ffd6d6,stroke:#b42318,color:#7a271a
     classDef added fill:#dff7df,stroke:#027a48,color:#054f31
@@ -140,10 +144,10 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    Previous["Modified: PATCH /status only changed leads.status, touched updated_at, and sent notifications"]:::modified
+    Previous["Modified: status changes previously lacked consistent timeline evidence"]:::modified
     Removed["Removed: status updates without activity timeline evidence"]:::removed
     StatusRequest["Added: PATCH /status accepts optional reason"]:::added
-    Service["Modified: updateStatus compares previous status to requested status"]:::modified
+    Service["Modified: manual and automatic status changes compare previous to new status"]:::modified
     Noop["Added: same-status request returns detail without duplicate status activity"]:::added
     Audit["Added: STATUS_CHANGE lead_activity with actor, previousStatus, newStatus, and reason"]:::added
     Sheet["Modified: lead sheet/table shows status, last activity, and next follow-up evidence"]:::modified

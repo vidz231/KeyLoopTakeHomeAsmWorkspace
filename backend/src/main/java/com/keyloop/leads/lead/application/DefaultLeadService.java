@@ -23,7 +23,6 @@ import com.keyloop.leads.lead.domain.LeadFollowUp;
 import com.keyloop.leads.lead.domain.LeadPriority;
 import com.keyloop.leads.lead.domain.LeadSource;
 import com.keyloop.leads.lead.domain.LeadStatus;
-import com.keyloop.leads.lead.domain.LeadStatusTransitionPolicy;
 import com.keyloop.leads.lead.domain.UserRole;
 import com.keyloop.leads.lead.domain.Vehicle;
 import com.keyloop.leads.shared.logging.CidLogContext;
@@ -59,7 +58,6 @@ public class DefaultLeadService implements LeadService {
     private final LeadResponseMapper mapper;
     private final LeadStatusNotificationService leadStatusNotificationService;
     private final LeadRealtimeService leadRealtimeService;
-    private final LeadStatusTransitionPolicy leadStatusTransitionPolicy;
 
     public DefaultLeadService(
         AuthenticatedUserService authenticatedUserService,
@@ -73,8 +71,7 @@ public class DefaultLeadService implements LeadService {
         LeadFollowUpPort leadFollowUpPort,
         LeadResponseMapper mapper,
         LeadStatusNotificationService leadStatusNotificationService,
-        LeadRealtimeService leadRealtimeService,
-        LeadStatusTransitionPolicy leadStatusTransitionPolicy
+        LeadRealtimeService leadRealtimeService
     ) {
         this.authenticatedUserService = authenticatedUserService;
         this.leadAccessPolicy = leadAccessPolicy;
@@ -88,7 +85,6 @@ public class DefaultLeadService implements LeadService {
         this.mapper = mapper;
         this.leadStatusNotificationService = leadStatusNotificationService;
         this.leadRealtimeService = leadRealtimeService;
-        this.leadStatusTransitionPolicy = leadStatusTransitionPolicy;
     }
 
     @Override
@@ -213,12 +209,6 @@ public class DefaultLeadService implements LeadService {
                 lead,
                 leadActivityPort.findTimelineByLeadId(leadId),
                 leadFollowUpPort.findByLeadIdForDetail(leadId)
-            );
-        }
-        if (!leadStatusTransitionPolicy.canTransition(previousStatus, command.status())) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Invalid lead status transition from " + previousStatus + " to " + command.status()
             );
         }
         lead.updateStatus(command.status());

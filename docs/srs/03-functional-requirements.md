@@ -30,6 +30,9 @@ Acceptance criteria:
 - Given an authorized user submits `nextFollowUpAt`, when the activity is logged, then an `OPEN` follow-up task is created from that activity.
 - Given an authorized user submits `completedFollowUpId`, when the activity is logged, then that open follow-up is completed with the activity as evidence.
 - Given a completed follow-up is submitted again, when validation runs, then the API returns `409`.
+- Given an assigned `NEW` lead receives a `CALL`, `EMAIL`, `SMS`, or `MEETING` activity, when the activity is logged, then the lead status automatically advances to `CONTACTED`.
+- Given an assigned `NEW` lead receives a `NOTE` activity, when the activity is logged, then the lead remains `NEW`.
+- Given a lead is already `CONTACTED`, `QUALIFIED`, `APPOINTMENT_SET`, `CLOSED_WON`, or `CLOSED_LOST`, when any activity is logged, then the lead status is not automatically changed.
 - Given an invalid activity type or blank summary is submitted, when validation runs, then the API returns `400` with a validation error and `requestId`.
 - Given the activity is created, when the lead detail is fetched, then the activity appears in chronological order.
 - Given a lead status changes, when the lead detail is fetched, then the timeline includes a `STATUS_CHANGE` activity with actor, previous status, new status, and optional reason.
@@ -56,14 +59,15 @@ Acceptance criteria:
 
 ## FR-006 Lead Status Update
 
-The system shall allow authorized users to update lead status at `PATCH /api/v1/leads/{leadId}/status` when the requested transition follows the sales funnel.
+The system shall allow managers and admins to manually update lead status at `PATCH /api/v1/leads/{leadId}/status`.
 
 Acceptance criteria:
 
-- Given a user can update a `NEW` lead, when `CONTACTED` is submitted, then the lead status changes, `updated_at` is touched, and a `STATUS_CHANGE` activity is appended.
-- Given a user can update an active lead, when `CLOSED_LOST` is submitted, then the lead is closed lost and a `STATUS_CHANGE` activity is appended.
+- Given a manager or admin can update a dealership lead, when any valid `LeadStatus` is submitted, then the lead status changes, `updated_at` is touched, and a `STATUS_CHANGE` activity is appended.
+- Given a manager or admin intentionally reopens or corrects a closed lead, when a valid non-closed status is submitted, then the explicit manual change is allowed.
 - Given the submitted status is the current status, when the update runs, then no duplicate status-change activity is created.
-- Given the submitted status skips the funnel, moves backwards, reopens a closed lead, is invalid, or is missing, when validation runs, then the API returns `400`.
+- Given an assigned salesperson submits a manual status update, when authorization runs, then the API returns `403`.
+- Given the submitted status is invalid or missing, when validation runs, then the API returns `400`.
 - Given the user is not authorized for the lead, when authorization runs, then the API returns `403`.
 
 ## FR-007 Email And Password Login

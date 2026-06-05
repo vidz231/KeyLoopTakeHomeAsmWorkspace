@@ -45,6 +45,26 @@ class DefaultLeadAccessPolicyTest {
         assertThat(policy.canReadLead(manager, lead)).isFalse();
     }
 
+    @Test
+    void shouldRejectStatusUpdateWhenSalespersonRequestsManualStatusChange() {
+        UUID dealershipId = UUID.randomUUID();
+        AppUser salesperson = user(UserRole.SALES, dealershipId, UUID.randomUUID());
+        Lead lead = lead(dealershipId, activeAssignment(salesperson));
+
+        assertThat(policy.canUpdateStatus(salesperson, lead)).isFalse();
+    }
+
+    @Test
+    void shouldAllowStatusUpdateWhenManagerOrAdminRequestsManualStatusChange() {
+        UUID dealershipId = UUID.randomUUID();
+        AppUser manager = user(UserRole.MANAGER, dealershipId, UUID.randomUUID());
+        AppUser admin = user(UserRole.ADMIN, dealershipId, UUID.randomUUID());
+        Lead lead = lead(dealershipId);
+
+        assertThat(policy.canUpdateStatus(manager, lead)).isTrue();
+        assertThat(policy.canUpdateStatus(admin, lead)).isTrue();
+    }
+
     private AppUser user(UserRole role, UUID dealershipId, UUID userId) {
         Dealership dealership = mock(Dealership.class);
         when(dealership.getId()).thenReturn(dealershipId);

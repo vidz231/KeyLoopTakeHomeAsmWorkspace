@@ -78,21 +78,21 @@ flowchart LR
 | Goal | Persist a call, email, SMS, note, or meeting against a lead for audit and follow-up history. |
 | Trigger | Actor calls `POST /api/v1/leads/{leadId}/activities`. |
 | Preconditions | Caller is authenticated and active; lead exists; caller has access to the lead; request has a valid `type` and non-blank `summary`. |
-| Main success flow | API validates the request, checks `lead:activity:create`, inserts `lead_activities`, optionally creates a new open `lead_follow_ups` row from `nextFollowUpAt`, optionally completes an open follow-up from `completedFollowUpId`, touches the parent lead `updated_at`, and returns `LeadActivityResponse`. |
-| Postconditions | A new activity row exists and appears in the lead detail timeline; due follow-up queues reflect open task state. |
+| Main success flow | API validates the request, checks `lead:activity:create`, inserts `lead_activities`, optionally creates a new open `lead_follow_ups` row from `nextFollowUpAt`, optionally completes an open follow-up from `completedFollowUpId`, automatically advances `NEW` leads to `CONTACTED` for customer-contact activities, touches the parent lead `updated_at`, publishes realtime changes, and returns `LeadActivityResponse`. |
+| Postconditions | A new activity row exists and appears in the lead detail timeline; due follow-up queues reflect open task state. If the activity advanced status, a `STATUS_CHANGE` row and eligible status notifications are also created. Notes and non-`NEW` leads do not restart or reopen the lifecycle automatically. |
 | Failure paths | Invalid type or blank/oversized summary returns `400`; unknown lead or follow-up returns `404`; already-completed follow-up returns `409`; out-of-scope lead returns `403` with `requestId`. |
 
 ## Update Lead Status
 
 | Field | Description |
 |---|---|
-| Primary actor | Salesperson, Manager, Admin |
-| Goal | Move a lead through the sales pipeline status values without skipping the approved funnel. |
+| Primary actor | Manager, Admin |
+| Goal | Manually correct, close, or reopen a lead status when management review requires an explicit override. |
 | Trigger | Actor calls `PATCH /api/v1/leads/{leadId}/status`. |
-| Preconditions | Caller is authenticated and active; lead exists; caller has status update permission for the lead; requested status is the current status or a valid funnel transition. |
-| Main success flow | API validates the status transition, checks access, updates the lead status, touches `updated_at`, creates a `STATUS_CHANGE` activity with previous/new status and optional reason when the status changes, publishes realtime lead changes, creates persisted notifications for eligible staff, and returns the updated `LeadDetailResponse`. |
+| Preconditions | Caller is authenticated and active as manager/admin; lead exists in the caller's dealership; requested status is a valid `LeadStatus`. |
+| Main success flow | API validates the status, checks access, updates the lead status, touches `updated_at`, creates a `STATUS_CHANGE` activity with previous/new status and optional reason when the status changes, publishes realtime lead changes, creates persisted notifications for eligible staff, and returns the updated `LeadDetailResponse`. |
 | Postconditions | Lead status, `updated_at`, activity timeline, and notification state reflect the change; same-status requests return current detail without duplicate audit activity. |
-| Failure paths | Invalid status or invalid transition returns `400`; unknown lead returns `404`; salesperson outside assignment or dealership returns `403`. |
+| Failure paths | Invalid or missing status returns `400`; unknown lead returns `404`; salesperson or cross-dealership callers return `403`. |
 
 ## View Lead Status Notifications
 

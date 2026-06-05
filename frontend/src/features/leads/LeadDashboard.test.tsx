@@ -78,6 +78,10 @@ const server = setupServer(
     requestedPaths.push(new URL(request.url).pathname)
     return HttpResponse.json(envelope(referenceData))
   }),
+  http.get('*/api/v1/auth/csrf', ({ request }) => {
+    requestedPaths.push(new URL(request.url).pathname)
+    return HttpResponse.json(envelope({ headerName: 'X-CSRF-TOKEN', token: 'test-csrf-token' }))
+  }),
   http.get('*/api/v1/leads/dashboard-summary', ({ request }) => {
     requestedPaths.push(new URL(request.url).pathname)
     return HttpResponse.json(envelope(summary))
@@ -288,6 +292,47 @@ describe('LeadDashboard', () => {
         expect.arrayContaining([
           '/api/v1/leads/dashboard-summary',
           '/api/v1/leads',
+        ]),
+      )
+    })
+  })
+
+  it('shouldRefreshLeadDataWhenActivityIsLogged', async () => {
+    server.use(
+      http.post('*/api/v1/leads/:leadId/activities', ({ request }) => {
+        requestedPaths.push(new URL(request.url).pathname)
+        return HttpResponse.json(envelope({
+          ...leadDetail.activities[0],
+          id: '90000000-0000-0000-0000-000000000100',
+          type: 'NOTE',
+          summary: 'Logged dashboard follow-up',
+          notes: null,
+          occurredAt: '2026-05-29T09:00:00Z',
+          nextFollowUpAt: null,
+          createdAt: '2026-05-29T09:00:01Z',
+        }))
+      }),
+    )
+
+    renderDashboard()
+
+    await userEvent.click((await screen.findAllByRole('button', { name: 'View details for Sam Taylor' }))[0])
+    expect(await screen.findByText('Activity Timeline')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Log Activity' }))
+    const activityDialog = await screen.findByRole('dialog', { name: 'Log activity' })
+
+    requestedPaths.length = 0
+    await userEvent.type(within(activityDialog).getByLabelText('Summary'), 'Logged dashboard follow-up')
+    await userEvent.click(within(activityDialog).getByRole('button', { name: 'Save Activity' }))
+
+    await waitFor(() => {
+      expect(requestedPaths).toEqual(
+        expect.arrayContaining([
+          '/api/v1/leads/70000000-0000-0000-0000-000000000001/activities',
+          '/api/v1/leads/dashboard-summary',
+          '/api/v1/leads',
+          '/api/v1/leads/70000000-0000-0000-0000-000000000001',
         ]),
       )
     })

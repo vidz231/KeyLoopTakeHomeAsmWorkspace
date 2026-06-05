@@ -152,8 +152,10 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.totalItems").value(1))
             .andExpect(jsonPath("$.data.items[0].id").value(leadId))
-            .andExpect(jsonPath("$.data.items[0].lastActivity.summary").value("Called scan lead"))
-            .andExpect(jsonPath("$.data.items[0].lastActivity.nextFollowUpAt").value("2026-06-02T10:00:00Z"))
+            .andExpect(jsonPath("$.data.items[0].lastActivity.summary").value("Status changed from NEW to CONTACTED"))
+            .andExpect(jsonPath("$.data.items[0].lastActivity.previousStatus").value("NEW"))
+            .andExpect(jsonPath("$.data.items[0].lastActivity.newStatus").value("CONTACTED"))
+            .andExpect(jsonPath("$.data.items[0].lastActivity.nextFollowUpAt").doesNotExist())
             .andExpect(jsonPath("$.data.items[0].nextFollowUpAt").value("2026-06-02T09:00:00Z"));
     }
 
@@ -420,6 +422,54 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void givenNewAssignedLeadWhenSalespersonLogsCallThenStatusAutomaticallyBecomesContacted() throws Exception {
+        mockMvc.perform(post("/api/v1/leads/{leadId}/activities", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "type": "CALL",
+                      "summary": "Reached customer by phone",
+                      "occurredAt": "2026-05-29T09:00:00Z"
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.summary").value("Reached customer by phone"));
+
+        mockMvc.perform(get("/api/v1/leads/{leadId}", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("CONTACTED"))
+            .andExpect(jsonPath("$.data.activities[*].type", hasItem("STATUS_CHANGE")))
+            .andExpect(jsonPath("$.data.activities[*].previousStatus", hasItem("NEW")))
+            .andExpect(jsonPath("$.data.activities[*].newStatus", hasItem("CONTACTED")))
+            .andExpect(jsonPath("$.data.activities[*].notes", hasItem("Automatic status update after CALL activity.")));
+    }
+
+    @Test
+    void givenNewAssignedLeadWhenSalespersonLogsNoteThenStatusRemainsNew() throws Exception {
+        mockMvc.perform(post("/api/v1/leads/{leadId}/activities", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "type": "NOTE",
+                      "summary": "Reviewed website inquiry",
+                      "occurredAt": "2026-05-29T09:00:00Z"
+                    }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.summary").value("Reviewed website inquiry"));
+
+        mockMvc.perform(get("/api/v1/leads/{leadId}", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("NEW"))
+            .andExpect(jsonPath("$.data.activities[*].summary", hasItem("Reviewed website inquiry")))
+            .andExpect(jsonPath("$.data.activities[*].type", not(hasItem("STATUS_CHANGE"))));
+    }
+
+    @Test
     void givenUnauthorizedUserWhenAccessingOtherDealershipLeadThenForbiddenReturnedWithRequestId() throws Exception {
         mockMvc.perform(get("/api/v1/leads/{leadId}", LEAD_ASSIGNED_TO_ALICE)
                 .header(HttpHeaders.AUTHORIZATION, bearer(OUTSIDE_SALES))
@@ -429,9 +479,9 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void givenNewLeadWhenStatusChangesToContactedThenLeadIsUpdated() throws Exception {
+    void givenDealershipLeadWhenManagerPatchesStatusThenStatusIsUpdated() throws Exception {
         mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
-                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -452,40 +502,58 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void givenQualifiedLeadWhenStatusChangesDirectlyToClosedWonThenBadRequestReturnedAndStatusRemains() throws Exception {
-        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "CONTACTED").andExpect(status().isOk());
-        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "QUALIFIED").andExpect(status().isOk());
-
-        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "CLOSED_WON")
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.message").value("Invalid lead status transition from QUALIFIED to CLOSED_WON"));
+    void givenAssignedLeadWhenSalespersonPatchesStatusThenForbiddenReturned() throws Exception {
+        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "CONTACTED")
+            .andExpect(status().isForbidden());
 
         mockMvc.perform(get("/api/v1/leads/{leadId}", LEAD_ASSIGNED_TO_ALICE)
                 .header(HttpHeaders.AUTHORIZATION, bearer(ALICE)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.data.status").value("QUALIFIED"));
+            .andExpect(jsonPath("$.data.status").value("NEW"));
     }
 
     @Test
-    void givenClosedLeadWhenStatusChangesThenBadRequestReturnedAndStatusRemains() throws Exception {
-        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "CONTACTED").andExpect(status().isOk());
-        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "QUALIFIED").andExpect(status().isOk());
-        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "APPOINTMENT_SET").andExpect(status().isOk());
-        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "CLOSED_WON").andExpect(status().isOk());
+    void givenManagerReopensClosedLeadWhenStatusPatchedThenStatusIsUpdated() throws Exception {
+        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, MIA_MANAGER, "CLOSED_WON").andExpect(status().isOk());
 
-        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "CONTACTED")
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.message").value("Invalid lead status transition from CLOSED_WON to CONTACTED"));
+        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, MIA_MANAGER, "CONTACTED")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("CONTACTED"))
+            .andExpect(jsonPath("$.data.activities[*].summary", hasItem("Status changed from CLOSED_WON to CONTACTED")));
 
         mockMvc.perform(get("/api/v1/leads/{leadId}", LEAD_ASSIGNED_TO_ALICE)
                 .header(HttpHeaders.AUTHORIZATION, bearer(ALICE)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.data.status").value("CLOSED_WON"));
+            .andExpect(jsonPath("$.data.status").value("CONTACTED"));
+    }
+
+    @Test
+    void givenClosedLeadWhenFollowUpActivityPostedThenStatusIsNotReopened() throws Exception {
+        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, MIA_MANAGER, "CLOSED_WON").andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/leads/{leadId}/activities", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "type": "CALL",
+                      "summary": "Followed up after close",
+                      "occurredAt": "2026-05-29T09:00:00Z"
+                    }
+                    """))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/leads/{leadId}", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("CLOSED_WON"))
+            .andExpect(jsonPath("$.data.activities[*].summary", hasItem("Followed up after close")))
+            .andExpect(jsonPath("$.data.activities[*].newStatus", not(hasItem("CONTACTED"))));
     }
 
     @Test
     void givenActiveLeadWhenStatusChangesToClosedLostThenLeadIsClosedLost() throws Exception {
-        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, ALICE, "CLOSED_LOST")
+        updateLeadStatus(LEAD_ASSIGNED_TO_ALICE, MIA_MANAGER, "CLOSED_LOST")
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.status").value("CLOSED_LOST"));
 
@@ -498,7 +566,7 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     @Test
     void givenSameStatusWhenStatusUpdateRunsThenNoDuplicateStatusActivityIsCreated() throws Exception {
         MvcResult result = mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_BOB)
-                .header(HttpHeaders.AUTHORIZATION, bearer(BOB))
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -546,7 +614,7 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     @Test
     void givenStatusChangeActivityWhenDetailFetchedThenPreviousAndNewStatusAreReturned() throws Exception {
         mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
-                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
@@ -746,21 +814,28 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
         ));
 
         try {
-            mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
+            mockMvc.perform(post("/api/v1/leads/{leadId}/activities", LEAD_ASSIGNED_TO_ALICE)
                     .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""
                         {
-                          "status": "CONTACTED"
+                          "type": "CALL",
+                          "summary": "Reached customer by phone"
                         }
                         """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.status").value("CONTACTED"));
+                .andExpect(jsonPath("$.data.summary").value("Reached customer by phone"));
 
-            assertThat(received).singleElement().satisfies(event -> {
+            assertThat(received).hasSize(2);
+            assertThat(received).anySatisfy(event -> {
                 assertThat(event.leadId()).isEqualTo(UUID.fromString(LEAD_ASSIGNED_TO_ALICE));
                 assertThat(event.changeType().name()).isEqualTo("STATUS_CHANGED");
                 assertThat(event.status().name()).isEqualTo("CONTACTED");
+            });
+            assertThat(received).anySatisfy(event -> {
+                assertThat(event.leadId()).isEqualTo(UUID.fromString(LEAD_ASSIGNED_TO_ALICE));
+                assertThat(event.changeType().name()).isEqualTo("ACTIVITY_LOGGED");
+                assertThat(event.status()).isNull();
             });
         } finally {
             subscription.close();
@@ -929,7 +1004,7 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void givenSessionCookieAndCsrfWhenMutatingLeadThenRequestSucceeds() throws Exception {
-        MockHttpSession session = loginSession("alice.sales@example.com");
+        MockHttpSession session = loginSession("mia.manager@example.com");
 
         mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
                 .session(session)
@@ -945,20 +1020,21 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void givenOnlineManagerWhenSalespersonUpdatesStatusThenNotificationIsDelivered() throws Exception {
+    void givenOnlineManagerWhenSalespersonLogsContactActivityThenNotificationIsDelivered() throws Exception {
         List<LeadNotificationResponse> received = new CopyOnWriteArrayList<>();
 
         try (var ignored = onlineLeadNotificationPort.subscribe(UUID.fromString(MIA_MANAGER), received::add)) {
-            mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
+            mockMvc.perform(post("/api/v1/leads/{leadId}/activities", LEAD_ASSIGNED_TO_ALICE)
                     .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""
                         {
-                          "status": "CONTACTED"
+                          "type": "CALL",
+                          "summary": "Reached customer by phone"
                         }
                         """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.status").value("CONTACTED"));
+                .andExpect(jsonPath("$.data.summary").value("Reached customer by phone"));
         }
 
         assertThat(received).singleElement().satisfies(notification -> {
@@ -977,12 +1053,13 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void givenEligibleOfflineUserWhenStatusChangesThenUnreadNotificationIsPersisted() throws Exception {
-        mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
+        mockMvc.perform(post("/api/v1/leads/{leadId}/activities", LEAD_ASSIGNED_TO_ALICE)
                 .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
-                      "status": "CONTACTED"
+                      "type": "CALL",
+                      "summary": "Reached customer by phone"
                     }
                     """))
             .andExpect(status().isOk());
@@ -1155,21 +1232,6 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.activeAssignment.assignedToUserId").value(BOB));
 
-        mockMvc.perform(patch("/api/v1/leads/{leadId}/status", leadId)
-                .header(HttpHeaders.AUTHORIZATION, bearer(BOB))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                    {
-                      "status": "CONTACTED",
-                      "reason": "Customer confirmed preferred contact time."
-                    }
-                    """))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.data.status").value("CONTACTED"))
-            .andExpect(jsonPath("$.data.activities[*].type", hasItem("STATUS_CHANGE")))
-            .andExpect(jsonPath("$.data.activities[*].previousStatus", hasItem("NEW")))
-            .andExpect(jsonPath("$.data.activities[*].newStatus", hasItem("CONTACTED")));
-
         mockMvc.perform(post("/api/v1/leads/{leadId}/activities", leadId)
                 .header(HttpHeaders.AUTHORIZATION, bearer(BOB))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -1190,6 +1252,9 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
                 .header(HttpHeaders.AUTHORIZATION, bearer(BOB)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.status").value("CONTACTED"))
+            .andExpect(jsonPath("$.data.activities[*].type", hasItem("STATUS_CHANGE")))
+            .andExpect(jsonPath("$.data.activities[*].previousStatus", hasItem("NEW")))
+            .andExpect(jsonPath("$.data.activities[*].newStatus", hasItem("CONTACTED")))
             .andExpect(jsonPath("$.data.activities[*].summary", hasItem("Status changed from NEW to CONTACTED")))
             .andExpect(jsonPath("$.data.activities[*].summary", hasItem("Sent business acceptance follow-up")));
     }
@@ -1290,12 +1355,13 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     }
 
     private String createManagerNotification() throws Exception {
-        mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
+        mockMvc.perform(post("/api/v1/leads/{leadId}/activities", LEAD_ASSIGNED_TO_ALICE)
                 .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
-                      "status": "CONTACTED"
+                      "type": "CALL",
+                      "summary": "Reached customer by phone"
                     }
                     """))
             .andExpect(status().isOk());

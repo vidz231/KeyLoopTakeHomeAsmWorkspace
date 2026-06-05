@@ -44,9 +44,32 @@ sequenceDiagram
     UI->>API: POST /api/v1/leads/{id}/activities with CSRF header
     API->>Auth: Check activity:create permission
     Auth->>Service: logActivity(user, leadId, request)
-    Service->>DB: Insert lead_activity and touch lead updated_at
-    DB-->>Service: Activity
+    Service->>DB: Insert lead_activity and apply lifecycle policy
+    Service->>DB: For NEW contact activity, update lead to CONTACTED and insert STATUS_CHANGE
+    DB-->>Service: Activity and optional status audit
     API-->>UI: ApiEnvelope<LeadActivityResponse>
+```
+
+## Follow-Up Driven Status Lifecycle
+
+```mermaid
+flowchart TD
+    OldSalesPatch["Previous: SALES could manually PATCH lead status"]:::removed
+    OldActivity["Previous: activity saved and only touched updated_at"]:::modified
+    NewPolicy["Added: LeadStatusLifecyclePolicy"]:::added
+    AutoContact["Added: NEW + CALL/EMAIL/SMS/MEETING becomes CONTACTED"]:::added
+    NoteNoChange["Added: NOTE and non-NEW statuses do not auto-change status"]:::added
+    ManagerPatch["Modified: manual PATCH status limited to MANAGER/ADMIN"]:::modified
+    UiRoleGate["Modified: UI status control follows manager/admin permission"]:::modified
+
+    OldSalesPatch --> ManagerPatch
+    OldActivity --> NewPolicy --> AutoContact
+    NewPolicy --> NoteNoChange
+    ManagerPatch --> UiRoleGate
+
+    classDef removed fill:#fee2e2,stroke:#ef4444,color:#7f1d1d
+    classDef added fill:#dcfce7,stroke:#22c55e,color:#14532d
+    classDef modified fill:#fef9c3,stroke:#eab308,color:#713f12
 ```
 
 ## Realtime Lead Dashboard Refresh

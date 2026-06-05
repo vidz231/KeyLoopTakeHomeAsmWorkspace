@@ -67,6 +67,7 @@ export function LeadDashboard({
   const effectiveCurrentUser = dashboard.currentUser.data ?? currentUser
   const canAssign =
     effectiveCurrentUser.role === 'MANAGER' || effectiveCurrentUser.role === 'ADMIN'
+  const canUpdateStatus = canAssign
   const isAnyMutationPending =
     mutations.updateStatus.isPending ||
     mutations.assign.isPending ||
@@ -194,6 +195,7 @@ export function LeadDashboard({
               lead={detail.data as LeadDetailResponse | undefined}
               referenceData={dashboard.referenceData.data}
               canAssign={canAssign}
+              canUpdateStatus={canUpdateStatus}
               isBusy={isAnyMutationPending}
               className="overflow-visible rounded-none py-0 ring-0 [&_[data-slot=card-header]]:pr-12"
               onStatusChange={(leadId, status: LeadStatus, reason?: string) =>

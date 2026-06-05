@@ -41,6 +41,6 @@ erDiagram
 
 - Customer, vehicle, campaign, and source are separated from leads to avoid repeating groups and to support future reporting.
 - Assignment is modeled as a history table rather than a column on `leads`, so reassignment is auditable.
-- Activity is append-only in the v1 API. This keeps follow-up history reliable and easy to reason about.
+- Activity is append-only in the v1 API. Customer-contact activity can advance a `NEW` lead to `CONTACTED`, while notes and existing pipeline states do not restart or reopen the lifecycle automatically.
 - Follow-up tasks are separated from activity history so due queue state and completion can change without mutating timeline rows.
 - Notification payloads use JSONB for event-specific display metadata while retaining relational links to the recipient, actor, and lead for ownership and cleanup rules.
