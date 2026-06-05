@@ -66,6 +66,7 @@ Errors include `requestId`:
 | `POST` | `/api/v1/auth/logout` | authenticated session | `ApiEnvelope<Void>` |
 | `GET` | `/api/v1/leads` | `lead:read` | `ApiEnvelope<PagedResponse<LeadSummaryResponse>>` |
 | `GET` | `/api/v1/leads/dashboard-summary` | `lead:read` | `ApiEnvelope<DashboardSummaryResponse>` |
+| `GET` | `/api/v1/leads/events` | `lead:read` | `text/event-stream` |
 | `POST` | `/api/v1/leads` | `lead:create:web` or manager/admin | `ApiEnvelope<LeadDetailResponse>` |
 | `GET` | `/api/v1/leads/{leadId}` | assigned/dealership access | `ApiEnvelope<LeadDetailResponse>` |
 | `PATCH` | `/api/v1/leads/{leadId}/status` | status update permission | `ApiEnvelope<LeadDetailResponse>` |
@@ -102,6 +103,28 @@ GET /api/v1/leads?status=NEW&sourceCode=WEB&campaignId=<uuid>&assignedUserId=<uu
 ```
 
 Sales users only see assigned leads. Managers and admins see dealership leads.
+
+## Lead Realtime Events
+
+```http
+GET /api/v1/leads/events
+```
+
+The dashboard opens this Server-Sent Events stream with the authenticated session cookie. Managers and admins receive dealership lead events. Sales users receive events only for leads currently assigned to them or removed from them by assignment changes.
+
+Lead change messages use event name `lead-changed` and data shape:
+
+```json
+{
+  "eventId": "95000000-0000-0000-0000-000000000001",
+  "leadId": "70000000-0000-0000-0000-000000000001",
+  "changeType": "STATUS_CHANGED",
+  "changedAt": "2026-05-29T09:00:00Z",
+  "status": "CONTACTED"
+}
+```
+
+`changeType` can be `CREATED`, `STATUS_CHANGED`, `ASSIGNMENT_CHANGED`, or `ACTIVITY_LOGGED`. The `status` field is populated only for `STATUS_CHANGED` events. Event delivery is in-memory and best-effort; the REST endpoints remain the source of truth after the frontend receives an event.
 
 ## Dashboard Summary
 

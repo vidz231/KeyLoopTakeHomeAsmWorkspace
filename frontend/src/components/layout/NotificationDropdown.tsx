@@ -24,6 +24,7 @@ export function NotificationDropdown() {
     mutationFn: (notificationId: string) => markNotificationRead(notificationId),
     onSuccess: (notification) => {
       updateNotificationCache(queryClient, notification)
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] })
     },
   })
   const markAllRead = useMutation({

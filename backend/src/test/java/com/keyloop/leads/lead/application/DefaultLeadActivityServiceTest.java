@@ -31,6 +31,7 @@ class DefaultLeadActivityServiceTest {
     @Mock LeadPort leadPort;
     @Mock LeadActivityPort leadActivityPort;
     @Mock LeadResponseMapper mapper;
+    @Mock LeadRealtimeService leadRealtimeService;
     @InjectMocks DefaultLeadActivityService service;
 
     @Test
@@ -60,5 +61,6 @@ class DefaultLeadActivityServiceTest {
         verify(leadActivityPort).save(any(LeadActivity.class));
         verify(lead).touchLead();
         verify(leadPort).save(lead);
+        verify(leadRealtimeService).publishActivityLogged(lead);
     }
 }

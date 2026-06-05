@@ -60,6 +60,7 @@ class DefaultLeadServiceTest {
     @Mock LeadActivityPort leadActivityPort;
     @Mock LeadResponseMapper mapper;
     @Mock LeadStatusNotificationService leadStatusNotificationService;
+    @Mock LeadRealtimeService leadRealtimeService;
     @InjectMocks DefaultLeadService service;
 
     @Test
@@ -164,6 +165,55 @@ class DefaultLeadServiceTest {
         Lead savedLead = leadCaptor.getValue();
         assertThat(savedLead.getPriority()).isEqualTo(LeadPriority.NORMAL);
         assertThat(savedLead.getReceivedAt()).isNotNull();
+    }
+
+    @Test
+    void shouldPublishLeadChangedEventWhenLeadCreated() {
+        AppUser website = user(UserRole.WEBSITE_INTEGRATION);
+        Customer customer = mock(Customer.class);
+        Vehicle vehicle = mock(Vehicle.class);
+        LeadSource source = mock(LeadSource.class);
+        ArgumentCaptor<Lead> leadCaptor = ArgumentCaptor.forClass(Lead.class);
+        when(authenticatedUserService.currentUser(any())).thenReturn(website);
+        when(leadAccessPolicy.canCreateLead(website)).thenReturn(true);
+        when(leadSourcePort.findActiveByCode("WEB")).thenReturn(Optional.of(source));
+        when(customerPort.save(any(Customer.class))).thenReturn(customer);
+        when(vehiclePort.save(any(Vehicle.class))).thenReturn(vehicle);
+        when(leadPort.save(any(Lead.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.createLead(authentication(website), new CreateLeadCommand(
+            new CustomerCommand("Morgan", "Chen", null, "+445555555555"),
+            new VehicleCommand(null, "Mercedes-Benz", "EQA", 2025, null),
+            "WEB",
+            null,
+            LeadPriority.HIGH,
+            "Interested in an EV test drive.",
+            Instant.parse("2026-05-29T09:00:00Z")
+        ));
+
+        verify(leadPort).save(leadCaptor.capture());
+        verify(leadRealtimeService).publishLeadCreated(leadCaptor.getValue());
+    }
+
+    @Test
+    void shouldPublishLeadChangedEventWhenStatusChanges() {
+        UUID leadId = UUID.randomUUID();
+        AppUser salesperson = user(UserRole.SALES);
+        Lead lead = mock(Lead.class);
+        when(authenticatedUserService.currentUser(any())).thenReturn(salesperson);
+        when(leadPort.findById(leadId)).thenReturn(Optional.of(lead));
+        when(leadAccessPolicy.canUpdateStatus(salesperson, lead)).thenReturn(true);
+        when(lead.getStatus()).thenReturn(LeadStatus.NEW, LeadStatus.CONTACTED);
+
+        service.updateStatus(
+            authentication(salesperson),
+            leadId,
+            new UpdateLeadStatusCommand(LeadStatus.CONTACTED)
+        );
+
+        verify(lead).updateStatus(LeadStatus.CONTACTED);
+        verify(leadPort).save(lead);
+        verify(leadRealtimeService).publishStatusChanged(lead, LeadStatus.NEW, LeadStatus.CONTACTED);
     }
 
     @Test

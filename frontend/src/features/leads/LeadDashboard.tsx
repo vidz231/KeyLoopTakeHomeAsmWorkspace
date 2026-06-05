@@ -10,6 +10,7 @@ import { LeadFiltersBar } from './components/LeadFiltersBar'
 import { LeadTable } from './components/LeadTable'
 import { SummaryCards } from './components/SummaryCards'
 import { useLeadDashboard, useLeadDetail, useLeadMutations, useLeadNotifications } from './hooks/useLeadDashboard'
+import { useLeadRealtime } from './hooks/useLeadRealtime'
 
 type LeadDashboardProps = {
   currentUser: CurrentUserResponse
@@ -36,6 +37,7 @@ export function LeadDashboard({ currentUser }: LeadDashboardProps) {
     [leads?.items, selectedLeadId],
   )
   const detail = useLeadDetail(effectiveSelectedLeadId)
+  useLeadRealtime(effectiveSelectedLeadId)
 
   const effectiveCurrentUser = dashboard.currentUser.data ?? currentUser
   const canAssign =

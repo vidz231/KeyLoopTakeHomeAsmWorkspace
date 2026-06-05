@@ -52,6 +52,7 @@ public class DefaultLeadService implements LeadService {
     private final LeadActivityPort leadActivityPort;
     private final LeadResponseMapper mapper;
     private final LeadStatusNotificationService leadStatusNotificationService;
+    private final LeadRealtimeService leadRealtimeService;
 
     public DefaultLeadService(
         AuthenticatedUserService authenticatedUserService,
@@ -63,7 +64,8 @@ public class DefaultLeadService implements LeadService {
         CampaignPort campaignPort,
         LeadActivityPort leadActivityPort,
         LeadResponseMapper mapper,
-        LeadStatusNotificationService leadStatusNotificationService
+        LeadStatusNotificationService leadStatusNotificationService,
+        LeadRealtimeService leadRealtimeService
     ) {
         this.authenticatedUserService = authenticatedUserService;
         this.leadAccessPolicy = leadAccessPolicy;
@@ -75,6 +77,7 @@ public class DefaultLeadService implements LeadService {
         this.leadActivityPort = leadActivityPort;
         this.mapper = mapper;
         this.leadStatusNotificationService = leadStatusNotificationService;
+        this.leadRealtimeService = leadRealtimeService;
     }
 
     @Override
@@ -165,6 +168,7 @@ public class DefaultLeadService implements LeadService {
             lead.getSource().getCode(),
             CidLogContext.currentRequestId()
         );
+        leadRealtimeService.publishLeadCreated(lead);
         return mapper.detail(lead, leadActivityPort.findTimelineByLeadId(lead.getId()));
     }
 
@@ -185,6 +189,7 @@ public class DefaultLeadService implements LeadService {
             lead.getStatus(),
             CidLogContext.currentRequestId()
         );
+        leadRealtimeService.publishStatusChanged(lead, previousStatus, command.status());
         return mapper.detail(lead, leadActivityPort.findTimelineByLeadId(leadId));
     }
 

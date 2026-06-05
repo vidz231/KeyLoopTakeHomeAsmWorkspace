@@ -1,25 +1,32 @@
 package com.keyloop.leads.lead.api;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
 import com.keyloop.leads.lead.application.LeadNotificationInboxService;
 import com.keyloop.leads.lead.application.contract.LeadNotificationContracts.LeadNotificationResponse;
+import com.keyloop.leads.lead.application.contract.LeadRealtimeContracts.LeadChangedEvent;
+import com.keyloop.leads.lead.application.port.OnlineLeadEventPort;
+import com.keyloop.leads.lead.application.port.OnlineLeadEventPort.LeadEventSubscriber;
+import com.keyloop.leads.lead.application.port.OnlineLeadEventPort.LeadEventSubscription;
 import com.keyloop.leads.lead.application.port.OnlineLeadNotificationPort;
+import com.keyloop.leads.lead.domain.UserRole;
 import com.keyloop.leads.testsupport.BaseIntegrationTest;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,6 +43,8 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @ExtendWith(OutputCaptureExtension.class)
 class LeadApiIntegrationTest extends BaseIntegrationTest {
@@ -45,6 +54,7 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     private static final String MIA_MANAGER = "20000000-0000-0000-0000-000000000003";
     private static final String OUTSIDE_SALES = "20000000-0000-0000-0000-000000000005";
     private static final String WEBSITE = "20000000-0000-0000-0000-000000000006";
+    private static final String NORTH_DEALERSHIP = "10000000-0000-0000-0000-000000000001";
     private static final String LEAD_ASSIGNED_TO_ALICE = "70000000-0000-0000-0000-000000000001";
     private static final String LEAD_ASSIGNED_TO_BOB = "70000000-0000-0000-0000-000000000002";
     private static final String LEAD_UNASSIGNED = "70000000-0000-0000-0000-000000000003";
@@ -53,6 +63,7 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
     @Autowired MockMvc mockMvc;
     @Autowired OnlineLeadNotificationPort onlineLeadNotificationPort;
     @Autowired LeadNotificationInboxService leadNotificationInboxService;
+    @Autowired OnlineLeadEventPort onlineLeadEventPort;
 
     @Test
     void givenAssignedLeadWhenSalespersonRequestsInboxThenLeadIsReturned() throws Exception {
@@ -223,6 +234,82 @@ class LeadApiIntegrationTest extends BaseIntegrationTest {
             .andExpect(jsonPath("$.data.contactedLeads").value(1))
             .andExpect(jsonPath("$.data.unassignedLeads").value(1))
             .andExpect(jsonPath("$.data.followUpsDue", greaterThanOrEqualTo(0)));
+    }
+
+    @Test
+    void givenAuthenticatedManagerWhenLeadEventStreamRequestedThenTextEventStreamStarts() throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/v1/leads/events")
+                .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+            .andExpect(status().isOk())
+            .andExpect(request().asyncStarted())
+            .andExpect(header().string(HttpHeaders.CONTENT_TYPE, startsWith(MediaType.TEXT_EVENT_STREAM_VALUE)))
+            .andReturn();
+
+        result.getRequest().getAsyncContext().complete();
+    }
+
+    @Test
+    void givenUnauthenticatedUserWhenLeadEventStreamRequestedThenUnauthorized() throws Exception {
+        mockMvc.perform(get("/api/v1/leads/events"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.message").value("Authentication required"));
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void givenSubscribedManagerWhenLeadStatusChangesThenSseEventIsDelivered() throws Exception {
+        mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
+                .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {
+                      "status": "NEW"
+                    }
+                    """))
+            .andExpect(status().isOk());
+
+        List<LeadChangedEvent> received = new CopyOnWriteArrayList<>();
+        LeadEventSubscription subscription = onlineLeadEventPort.subscribe(new LeadEventSubscriber(
+            UUID.randomUUID(),
+            UUID.fromString(MIA_MANAGER),
+            UUID.fromString(NORTH_DEALERSHIP),
+            UserRole.MANAGER,
+            received::add
+        ));
+
+        try {
+            mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
+                    .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {
+                          "status": "CONTACTED"
+                        }
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CONTACTED"));
+
+            assertThat(received).singleElement().satisfies(event -> {
+                assertThat(event.leadId()).isEqualTo(UUID.fromString(LEAD_ASSIGNED_TO_ALICE));
+                assertThat(event.changeType().name()).isEqualTo("STATUS_CHANGED");
+                assertThat(event.status().name()).isEqualTo("CONTACTED");
+            });
+        } finally {
+            subscription.close();
+            mockMvc.perform(patch("/api/v1/leads/{leadId}/status", LEAD_ASSIGNED_TO_ALICE)
+                    .header(HttpHeaders.AUTHORIZATION, bearer(ALICE))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {
+                          "status": "NEW"
+                        }
+                        """))
+                .andExpect(status().isOk());
+            mockMvc.perform(patch("/api/v1/notifications/read-all")
+                    .header(HttpHeaders.AUTHORIZATION, bearer(MIA_MANAGER)))
+                .andExpect(status().isOk());
+            leadNotificationInboxService.deleteExpiredReadNotifications(Instant.now().plus(Duration.ofDays(31)));
+        }
     }
 
     @Test

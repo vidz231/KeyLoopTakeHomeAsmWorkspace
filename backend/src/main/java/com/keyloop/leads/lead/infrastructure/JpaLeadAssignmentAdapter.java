@@ -24,4 +24,9 @@ public class JpaLeadAssignmentAdapter implements LeadAssignmentPort {
     public LeadAssignment save(LeadAssignment assignment) {
         return repository.save(assignment);
     }
+
+    @Override
+    public void flush() {
+        repository.flush();
+    }
 }

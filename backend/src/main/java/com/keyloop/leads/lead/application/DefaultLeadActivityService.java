@@ -27,19 +27,22 @@ public class DefaultLeadActivityService implements LeadActivityService {
     private final LeadPort leadPort;
     private final LeadActivityPort leadActivityPort;
     private final LeadResponseMapper mapper;
+    private final LeadRealtimeService leadRealtimeService;
 
     public DefaultLeadActivityService(
         AuthenticatedUserService authenticatedUserService,
         LeadAccessPolicy leadAccessPolicy,
         LeadPort leadPort,
         LeadActivityPort leadActivityPort,
-        LeadResponseMapper mapper
+        LeadResponseMapper mapper,
+        LeadRealtimeService leadRealtimeService
     ) {
         this.authenticatedUserService = authenticatedUserService;
         this.leadAccessPolicy = leadAccessPolicy;
         this.leadPort = leadPort;
         this.leadActivityPort = leadActivityPort;
         this.mapper = mapper;
+        this.leadRealtimeService = leadRealtimeService;
     }
 
     @Override
@@ -72,6 +75,7 @@ public class DefaultLeadActivityService implements LeadActivityService {
             user.getRole(),
             CidLogContext.currentRequestId()
         );
+        leadRealtimeService.publishActivityLogged(lead);
         return mapper.activity(activity);
     }
 }
