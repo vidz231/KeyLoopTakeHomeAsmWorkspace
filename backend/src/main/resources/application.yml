@@ -11,6 +11,11 @@ spring:
     hikari:
       maximum-pool-size: 4
       minimum-idle: 1
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
   jpa:
     open-in-view: false
     hibernate:
@@ -59,3 +64,10 @@ springdoc:
 keyloop:
   cors:
     allowed-origins: http://localhost:5173
+  realtime:
+    redis:
+      lead-events-channel: keyloop:lead-events
+      lead-notifications-channel: keyloop:lead-notifications
+      online-user-key-prefix: "keyloop:online-users:"
+      online-user-ttl: 60s
+      online-user-presence-refresh-ms: 30000

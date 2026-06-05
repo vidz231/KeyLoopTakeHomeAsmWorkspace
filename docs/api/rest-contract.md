@@ -126,7 +126,7 @@ Lead change messages use event name `lead-changed` and data shape:
 }
 ```
 
-`changeType` can be `CREATED`, `STATUS_CHANGED`, `ASSIGNMENT_CHANGED`, or `ACTIVITY_LOGGED`. The `status` field is populated only for `STATUS_CHANGED` events. Event delivery is in-memory and best-effort; the REST endpoints remain the source of truth after the frontend receives an event.
+`changeType` can be `CREATED`, `STATUS_CHANGED`, `ASSIGNMENT_CHANGED`, or `ACTIVITY_LOGGED`. The `status` field is populated only for `STATUS_CHANGED` events. Event delivery uses Redis Pub/Sub and remains best-effort; the REST endpoints remain the source of truth after the frontend receives an event.
 
 ## Dashboard Summary
 

@@ -28,9 +28,10 @@ public abstract class BaseIntegrationTest {
     }
 
     @DynamicPropertySource
-    static void postgresqlProperties(DynamicPropertyRegistry registry) {
+    static void infrastructureProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
+        RedisTestContainerSupport.registerRedisProperties(registry);
     }
 }
