@@ -29,3 +29,4 @@ The current implementation combines a Spring Boot API, React/Vite dashboard, Pos
 - [RBAC permissions](data/rbac.md)
 - [REST API contract](api/rest-contract.md)
 - [Business-level testing pack](testing/business-level-testing.md)
+- [Video submission script](submission/video-submission-script.md)
